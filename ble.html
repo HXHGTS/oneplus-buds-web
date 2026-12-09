@@ -63,6 +63,7 @@
   <header>
     <h1><span class="dot" id="dot"></span>BLE 通道</h1>
     <span class="tag" id="status">未连接</span>
+    <span class="tag" id="ver">ver?</span>
     <div class="btns">
       <button class="primary" id="btnName">按名称连接</button>
       <button id="btnAll">显示全部</button>
@@ -589,7 +590,35 @@ setInterval(function(){
   if (BLE.connected) readNoise();
 }, 8000);
 
+// 版本号：每次改动手动递增，页面上一眼能看出加载的是哪版
+var BUILD = "b4";
+
+(function selfCheck(){
+  var problems = [];
+  if (typeof BLE.write !== "function") problems.push("BLE.write 缺失（旧缓存）");
+  if (typeof BLE.req !== "function") problems.push("BLE.req 缺失");
+  if (typeof readNoise !== "function") problems.push("readNoise 缺失");
+  if (!$("stNoise")) problems.push("状态卡缺失");
+  if (!$("stEq")) problems.push("状态卡缺失");
+  $("ver").textContent = "ver " + BUILD;
+  if (problems.length){
+    $("ver").style.color = "var(--err)";
+    $("ver").style.borderColor = "#4a2027";
+    say("加载的是旧版页面（" + problems.join("、") + "）。"
+      + "请强制刷新：手机 Chrome 点地址栏刷新按钮长按→硬性重新加载，"
+      + "或关掉标签页重开。", "err", 0);
+    return false;
+  }
+  return true;
+})();
+
 (function init(){
+  if (typeof BLE.write !== "function"){
+    // 旧缓存，不再初始化，免得按钮点了报奇怪的错
+    $("btnName").disabled = true;
+    $("btnAll").disabled = true;
+    return;
+  }
   if (!("bluetooth" in navigator)){
     say("当前浏览器没有 Web Bluetooth。"
       + "Android 请用 Chrome / Edge；iOS 全部不支持。", "err", 0);
