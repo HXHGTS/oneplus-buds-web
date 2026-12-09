@@ -3,46 +3,179 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Web Serial 自检</title>
+<meta name="theme-color" content="#121324">
+<link rel="icon" type="image/png" href="./assets/komi-favicon.png">
+<title>Buds Pro 2 · 古见同学环境自检</title>
 <style>
-  :root{--bg:#0b0d10;--panel:#14171c;--line:#262b33;--txt:#e8ecf2;--dim:#87909e;
-        --ok:#31c48d;--warn:#f5a524;--err:#f14d5a;--acc:#4c8dff}
+  :root{
+    --bg:#0d0e1a;
+    --panel:rgba(16,18,32,0.72);
+    --panel2:rgba(28,31,54,0.68);
+    --line:rgba(179,156,255,0.18);
+    --txt:#f2efff;
+    --dim:#a8a4c6;
+    --ok:#4ae3a8;
+    --warn:#ffbe5c;
+    --err:#ff6b81;
+    --acc:#9d7bff;
+    --sakura:#e26d9b;
+    --shadow:0 12px 32px rgba(6,7,18,0.45);
+  }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  body{margin:0;background:var(--bg);color:var(--txt);
-       font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
-       padding:18px 14px 48px;min-height:100vh}
-  .wrap{max-width:640px;margin:0 auto}
+  html{background:var(--bg)}
+  body{
+    margin:0;
+    color:var(--txt);
+    font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    padding:16px 14px 56px;
+    min-height:100vh;
+    position:relative;
+    overflow-x:hidden;
+  }
+  .komi-bg{
+    position:fixed;inset:0;z-index:-2;
+    background-color:var(--bg);
+    background-image:url("./assets/komi-hero-wide.webp");
+    background-size:cover;background-position:right center;background-repeat:no-repeat;
+  }
+  .komi-scrim{
+    position:fixed;inset:0;z-index:-1;pointer-events:none;
+    background:
+      linear-gradient(90deg, rgba(11,12,24,0.85) 0%, rgba(13,14,28,0.64) 55%, rgba(14,15,30,0.22) 100%),
+      radial-gradient(900px 520px at 18% 0%, rgba(157,123,255,0.16), transparent 65%);
+    transition:opacity .35s ease;
+  }
+  body.peek .komi-scrim{opacity:0.2}
+  body.peek .wrap > *:not(.topbar){opacity:0.08;transform:translateY(6px);pointer-events:none}
+
+  .wrap{max-width:650px;margin:0 auto;transition:opacity .3s ease}
+  @media(min-width:1100px){
+    .wrap{margin:0 auto 0 clamp(32px, 7vw, 118px)}
+  }
+
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .nav-pills{
+    display:flex;align-items:center;gap:4px;padding:4px;border-radius:999px;
+    background:var(--panel);border:1px solid var(--line);
+    backdrop-filter:blur(12px) saturate(130%);-webkit-backdrop-filter:blur(12px) saturate(130%);
+  }
+  .nav-pills a{
+    text-decoration:none;color:var(--dim);font-size:12px;padding:5px 12px;border-radius:999px;
+    transition:.18s;white-space:nowrap;
+  }
+  .nav-pills a:hover{color:var(--txt);background:rgba(255,255,255,0.06)}
+  .nav-pills a.cur{
+    color:#fff;font-weight:600;
+    background:linear-gradient(135deg,rgba(157,123,255,0.85),rgba(226,109,155,0.75));
+    box-shadow:0 2px 10px rgba(157,123,255,0.35);
+  }
+  .peek-btn{
+    font-size:12px;padding:6px 12px;border-radius:999px;background:var(--panel);
+    border:1px solid var(--line);color:var(--dim);backdrop-filter:blur(12px);
+    -webkit-backdrop-filter:blur(12px);cursor:pointer;width:auto;margin-top:0;font-weight:400;
+  }
+  .peek-btn:hover{color:var(--txt);border-color:rgba(157,123,255,0.45)}
+
+  .komi-hero{
+    display:flex;align-items:center;gap:14px;
+    background:linear-gradient(135deg, rgba(22,24,45,0.78), rgba(16,17,32,0.66));
+    border:1px solid rgba(185,160,255,0.26);border-radius:18px;padding:12px 14px;margin-bottom:12px;
+    backdrop-filter:blur(12px) saturate(135%);-webkit-backdrop-filter:blur(12px) saturate(135%);
+    box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,0.08);
+  }
+  .komi-avatar-wrap{
+    flex:none;width:56px;height:56px;border-radius:15px;padding:2px;
+    background:linear-gradient(135deg, var(--acc), var(--sakura));
+    box-shadow:0 4px 16px rgba(157,123,255,0.32);
+  }
+  .komi-avatar-wrap img{width:100%;height:100%;display:block;border-radius:13px;object-fit:cover}
+  .komi-name{font-size:11.5px;color:#d6cbff;font-weight:600;margin-bottom:2px}
+  .komi-speech{font-size:13px;color:#f5f3ff;line-height:1.45}
+
   h1{font-size:17px;margin:0 0 4px;font-weight:650}
-  .sub{color:var(--dim);font-size:12.5px;margin-bottom:18px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:13px;
-        padding:14px 16px;margin-bottom:12px}
-  .row{display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+  .sub{color:var(--dim);font-size:12.5px;margin-bottom:14px}
+  .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:15px 16px;margin-bottom:12px;
+    backdrop-filter:blur(12px) saturate(130%);-webkit-backdrop-filter:blur(12px) saturate(130%);
+    box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,0.06);
+  }
+  .row{display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,0.07)}
   .row:last-child{border-bottom:none}
   .ico{flex:none;width:18px;font-size:14px;line-height:1.6;text-align:center}
   .k{flex:1;min-width:0}
   .k .t{font-size:14px}
   .k .d{font-size:12px;color:var(--dim);margin-top:2px;word-break:break-all}
   .pass .ico{color:var(--ok)} .fail .ico{color:var(--err)} .warn .ico{color:var(--warn)}
-  button{font:inherit;width:100%;padding:13px;border-radius:11px;border:1px solid #3a6fd8;
-         background:linear-gradient(180deg,#4c8dff,#3a6fd8);color:#fff;font-weight:600;
-         margin-top:6px;cursor:pointer}
-  button:disabled{opacity:.45}
-  button.ghost{background:var(--panel);border-color:var(--line);color:var(--txt);font-weight:400}
-  pre{background:#0a0c0f;border:1px solid var(--line);border-radius:10px;padding:11px;
-      font:11.5px/1.6 ui-monospace,Consolas,monospace;color:#9aa4b2;overflow:auto;
-      max-height:220px;margin:10px 0 0;white-space:pre-wrap;word-break:break-all}
-  .verdict{padding:13px 15px;border-radius:12px;font-size:14px;line-height:1.7;margin-bottom:14px;display:none}
+  button{
+    font:inherit;width:100%;padding:12px;border-radius:11px;
+    border:1px solid rgba(195,175,255,0.45);
+    background:linear-gradient(135deg,#9d7bff,#7052e5);color:#fff;font-weight:600;
+    margin-top:6px;cursor:pointer;transition:.18s ease;
+  }
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.ghost{background:var(--panel2);border-color:var(--line);color:var(--txt);font-weight:400}
+  button.ghost:hover:not(:disabled){background:rgba(46,50,86,0.85)}
+  pre{
+    background:rgba(8,9,18,0.78);border:1px solid rgba(179,156,255,0.16);border-radius:11px;padding:11px;
+    font:11.5px/1.6 ui-monospace,Consolas,monospace;color:#b5b0d1;overflow:auto;
+    max-height:220px;margin:10px 0 0;white-space:pre-wrap;word-break:break-all;
+  }
+  .verdict{
+    padding:13px 15px;border-radius:13px;font-size:14px;line-height:1.7;margin-bottom:12px;display:none;
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  }
   .verdict.show{display:block}
-  .verdict.ok{background:#0f2419;border:1px solid #1e4433;color:#a5ebc4}
-  .verdict.warn{background:#2a2314;border:1px solid #4a3d20;color:#ffd18b}
-  .verdict.err{background:#2a161a;border:1px solid #4a2027;color:#ffb3ba}
-  h2{font-size:12px;color:var(--dim);margin:0 0 10px;letter-spacing:.6px;text-transform:uppercase;font-weight:600}
+  .verdict.ok{background:rgba(15,43,32,0.82);border:1px solid rgba(74,227,168,0.38);color:#b7f7dc}
+  .verdict.warn{background:rgba(46,35,20,0.82);border:1px solid rgba(255,190,92,0.38);color:#ffe0a8}
+  .verdict.err{background:rgba(48,20,30,0.84);border:1px solid rgba(255,107,129,0.42);color:#ffc2cc}
+  h2{
+    font-size:12px;color:#cfc7f4;margin:0 0 10px;letter-spacing:.7px;text-transform:uppercase;font-weight:650;
+    display:flex;align-items:center;gap:7px;
+  }
+  h2::before{
+    content:"";width:4px;height:12px;border-radius:99px;
+    background:linear-gradient(180deg,var(--acc),var(--sakura));
+  }
+
+  @media (max-width:720px){
+    .komi-bg{background-image:url("./assets/komi-hero-mobile.webp");background-position:center 20%}
+    .komi-scrim{
+      background:
+        linear-gradient(180deg, rgba(11,12,24,0.68) 0%, rgba(13,14,28,0.72) 55%, rgba(11,12,24,0.86) 100%),
+        radial-gradient(600px 420px at 50% 0%, rgba(157,123,255,0.16), transparent 65%);
+    }
+  }
 </style>
 </head>
 <body>
+<div class="komi-bg" aria-hidden="true"></div>
+<div class="komi-scrim" aria-hidden="true"></div>
+
 <div class="wrap">
-  <h1>Web Serial 自检</h1>
-  <div class="sub">判断这台设备上的浏览器能不能连蓝牙耳机</div>
+  <div class="topbar">
+    <nav class="nav-pills" aria-label="页面切换">
+      <a href="./index.html">RFCOMM 桌面</a>
+      <a href="./ble.html">BLE 通道</a>
+      <a href="./diagnose.html" class="cur">环境自检</a>
+    </nav>
+    <button class="peek-btn" id="btnPeek" type="button">✨ 壁纸透视</button>
+  </div>
+
+  <div class="komi-hero">
+    <div class="komi-avatar-wrap">
+      <img src="./assets/komi-avatar.webp" alt="古见同学">
+    </div>
+    <div>
+      <div class="komi-name">古见硝子 · 自检助手</div>
+      <div class="komi-speech" id="komiSpeech">「……正在帮你检查浏览器支不支持串口蓝牙，稍微等一下哦。」</div>
+    </div>
+  </div>
+
+  <div class="card" style="padding:14px 16px">
+    <h1>Web Serial 自检</h1>
+    <div class="sub" style="margin-bottom:0">判断这台设备上的浏览器能不能走 RFCOMM 连蓝牙耳机（不可用时推荐直接切到 BLE 通道）</div>
+  </div>
 
   <div class="verdict" id="verdict"></div>
 
@@ -71,8 +204,8 @@
   <div class="card">
     <h2>结论怎么看</h2>
     <div style="font-size:13px;color:var(--dim);line-height:1.85">
-      <b style="color:var(--txt)">选择框里出现耳机</b> → 能用，回控制台页面连接。<br>
-      <b style="color:var(--txt)">选择框是空的</b> → 浏览器读不到蓝牙端口，看上面的提示。<br>
+      <b style="color:var(--txt)">选择框里出现耳机</b> → 能用，回 <a href="./index.html" style="color:#cbb8ff">控制台页面</a> 连接。<br>
+      <b style="color:var(--txt)">选择框是空的</b> → 浏览器读不到蓝牙端口，建议直接切到 <a href="./ble.html" style="color:#cbb8ff">BLE 通道</a>。<br>
       <b style="color:var(--txt)">报错 NotFoundError</b> → 你关掉了选择框，不算失败。
     </div>
   </div>
@@ -143,11 +276,12 @@ async function refreshPorts() {
        hasSerial ? "存在" : "不存在 —— 这个浏览器不支持 Web Serial");
 
   if (!hasSerial) {
-    verdict("err", "这台设备的浏览器没有 <b>navigator.serial</b>，无法连耳机。<br>"
-      + "Android 上需要 <b>Chrome 138 及以上</b>；iOS 上任何浏览器都不支持（全部是 WebKit）。");
+    verdict("err", "这台设备的浏览器没有 <b>navigator.serial</b>，无法走 RFCOMM 连耳机。<br>"
+      + "Android 上需要 <b>Chrome 138 及以上</b>；或直接切到顶部的 <b>BLE 通道</b>。");
     $("btnPick").disabled = true;
     $("btnPorts").disabled = true;
     say("浏览器不支持 Web Serial，无法继续。");
+    $("komiSpeech").textContent = "「……这个浏览器不支持串口蓝牙呢，试试顶部的 BLE 通道吧！」";
     return;
   }
 
@@ -160,13 +294,17 @@ async function refreshPorts() {
       + "<b>Chrome 155 起，Web Serial 在某些设备上列不出任何蓝牙 RFCOMM 端口</b>"
       + "（同设备 Chrome 140 正常）。原因是新版实现依赖 Android Serial API，"
       + "而该服务只在部分设备的新固件里存在。<br><br>"
-      + "如果下面的选择框是空的，这就是原因 —— 不是你的操作问题，也不是耳机问题。");
+      + "如果下面的选择框是空的，这就是原因 —— 不是你的操作问题，直接改用 <b>BLE 通道</b> 即可。");
+    $("komiSpeech").textContent = "「……Chrome " + major + " 在手机上可能扫不到端口，可以试试 BLE 通道哦。」";
   } else if (major !== null && major >= 138 && major < 155) {
     verdict("ok", "Chrome <b>" + major + "</b>，处于蓝牙 RFCOMM 可用的版本区间。点下面的按钮实测。");
+    $("komiSpeech").textContent = "「……环境看起来没问题！点一下「打开设备选择框」试试看？」";
   } else if (major !== null && major < 138) {
     verdict("err", "Chrome <b>" + major + "</b> 太旧，Android 上需要 138 以上才有蓝牙 RFCOMM 支持。");
+    $("komiSpeech").textContent = "「……浏览器版本有点旧了呢，建议升级 Chrome 或切到 BLE 通道。」";
   } else {
     verdict("ok", "环境检查通过，点下面的按钮实测。");
+    $("komiSpeech").textContent = "「……环境检查通过了！点下面的按钮实测一下吧。」";
   }
 })();
 
@@ -191,10 +329,12 @@ $("btnPick").addEventListener("click", async function () {
         + "\n\n这台设备可以正常连接耳机，去控制台页面吧。");
       await port.close();
       verdict("ok", "实测定论：<b>这台设备可用</b>。端口能打开，说明 RFCOMM 链路是通的。");
+      $("komiSpeech").textContent = "「……太好了！端口能顺利打开，快去控制台连接吧 ♪」";
     } catch (e2) {
       say("端口打不开：" + e2.name + " — " + e2.message);
       verdict("err", "端口选中了但打不开：<b>" + e2.name + "</b>。"
         + "通常是耳机正被另一个 App（如欢律）占着控制连接。");
+      $("komiSpeech").textContent = "「……选到了但打不开，是不是手机上的欢律还在后台占着连接？」";
     }
   } catch (e) {
     if (e.name === "NotFoundError") {
@@ -207,6 +347,11 @@ $("btnPick").addEventListener("click", async function () {
       verdict("err", "请求被拒绝：<b>" + e.name + "</b><br>" + e.message);
     }
   }
+});
+
+$("btnPeek")?.addEventListener("click", function(){
+  var on = document.body.classList.toggle("peek");
+  this.textContent = on ? "🎛 返回自检" : "✨ 壁纸透视";
 });
 </script>
 </body>

@@ -2,107 +2,324 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Buds Pro 2 控制台</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121324">
+<link rel="icon" type="image/png" href="./assets/komi-favicon.png">
+<title>Buds Pro 2 · 古见同学控制台 (RFCOMM)</title>
 <style>
   :root{
-    --bg:#0b0d10; --panel:#14171c; --panel2:#1b1f26; --line:#262b33;
-    --txt:#e8ecf2; --dim:#87909e; --acc:#4c8dff; --ok:#31c48d;
-    --warn:#f5a524; --err:#f14d5a;
-    --radius:14px;
+    --bg:#0d0e1a;
+    --panel:rgba(16,18,32,0.72);
+    --panel2:rgba(28,31,54,0.68);
+    --line:rgba(179,156,255,0.18);
+    --line-soft:rgba(255,255,255,0.08);
+    --txt:#f2efff;
+    --dim:#a8a4c6;
+    --acc:#9d7bff;
+    --acc-deep:#7353e5;
+    --sakura:#e26d9b;
+    --ok:#4ae3a8;
+    --warn:#ffbe5c;
+    --err:#ff6b81;
+    --radius:16px;
+    --shadow:0 12px 32px rgba(6,7,18,0.45);
   }
-  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{background:var(--bg)}
   body{
-    margin:0; background:radial-gradient(1200px 600px at 50% -20%,#182233 0%,var(--bg) 60%);
-    color:var(--txt); font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-    min-height:100vh; padding:22px 16px 60px;
+    margin:0;
+    color:var(--txt);
+    font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    min-height:100vh;
+    padding:18px 16px 64px;
+    position:relative;
+    overflow-x:hidden;
   }
-  .wrap{max-width:920px;margin:0 auto}
-  header{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap}
-  h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.3px}
-  .tag{font-size:11px;padding:2px 8px;border-radius:99px;background:#1d2430;color:var(--dim);border:1px solid var(--line)}
-  .dot{width:8px;height:8px;border-radius:99px;background:#4a5361;display:inline-block;margin-right:6px;transition:.25s}
-  .dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+
+  /* ---- 古见同学沉浸式背景层 ---- */
+  .komi-bg{
+    position:fixed;
+    inset:0;
+    z-index:-2;
+    background-color:var(--bg);
+    background-image:url("./assets/komi-hero-wide.webp");
+    background-size:cover;
+    background-position:right center;
+    background-repeat:no-repeat;
+  }
+  .komi-scrim{
+    position:fixed;
+    inset:0;
+    z-index:-1;
+    pointer-events:none;
+    background:
+      linear-gradient(90deg, rgba(11,12,24,0.85) 0%, rgba(13,14,28,0.64) 55%, rgba(14,15,30,0.22) 100%),
+      radial-gradient(900px 520px at 18% 0%, rgba(157,123,255,0.16), transparent 65%);
+    transition:opacity .35s ease;
+  }
+  body.peek .komi-scrim{opacity:0.2}
+  body.peek .wrap > *:not(.topbar){
+    opacity:0.08;
+    transform:translateY(6px);
+    pointer-events:none;
+  }
+
+  .wrap{
+    max-width:740px;
+    margin:0 auto;
+    transition:opacity .3s ease;
+  }
+  @media(min-width:1120px){
+    .wrap{margin:0 auto 0 clamp(32px, 7vw, 118px)}
+  }
+
+  .topbar{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    flex-wrap:wrap;
+    margin-bottom:12px;
+  }
+  .nav-pills{
+    display:flex;
+    align-items:center;
+    gap:4px;
+    padding:4px;
+    border-radius:999px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    backdrop-filter:blur(12px) saturate(130%);
+    -webkit-backdrop-filter:blur(12px) saturate(130%);
+  }
+  .nav-pills a{
+    text-decoration:none;
+    color:var(--dim);
+    font-size:12px;
+    padding:5px 12px;
+    border-radius:999px;
+    transition:.18s;
+    white-space:nowrap;
+  }
+  .nav-pills a:hover{color:var(--txt);background:rgba(255,255,255,0.06)}
+  .nav-pills a.cur{
+    color:#fff;
+    font-weight:600;
+    background:linear-gradient(135deg,rgba(157,123,255,0.85),rgba(226,109,155,0.75));
+    box-shadow:0 2px 10px rgba(157,123,255,0.35);
+  }
+  .peek-btn{
+    font-size:12px;
+    padding:6px 12px;
+    border-radius:999px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    color:var(--dim);
+    backdrop-filter:blur(12px);
+    -webkit-backdrop-filter:blur(12px);
+    cursor:pointer;
+  }
+  .peek-btn:hover{color:var(--txt);border-color:rgba(157,123,255,0.45)}
+
+  .komi-hero{
+    display:flex;
+    align-items:center;
+    gap:14px;
+    background:linear-gradient(135deg, rgba(22,24,45,0.78), rgba(16,17,32,0.66));
+    border:1px solid rgba(185,160,255,0.26);
+    border-radius:18px;
+    padding:12px 14px;
+    margin-bottom:12px;
+    backdrop-filter:blur(12px) saturate(135%);
+    -webkit-backdrop-filter:blur(12px) saturate(135%);
+    box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,0.08);
+  }
+  .komi-avatar-wrap{
+    position:relative;
+    flex:none;
+    width:62px;
+    height:62px;
+    border-radius:16px;
+    padding:2px;
+    background:linear-gradient(135deg, var(--acc), var(--sakura));
+    box-shadow:0 4px 16px rgba(157,123,255,0.32);
+    cursor:pointer;
+    transition:transform .2s ease;
+  }
+  .komi-avatar-wrap:active{transform:scale(0.95)}
+  .komi-avatar-wrap img{width:100%;height:100%;display:block;border-radius:14px;object-fit:cover}
+  .komi-ear-badge{
+    position:absolute;
+    right:-5px;
+    bottom:-5px;
+    font-size:10px;
+    line-height:1;
+    padding:4px 6px;
+    border-radius:999px;
+    background:#17182c;
+    border:1px solid rgba(185,160,255,0.42);
+    color:#e6dcff;
+  }
+  .komi-bubble{flex:1;min-width:0}
+  .komi-name{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    font-size:11.5px;
+    color:#d6cbff;
+    font-weight:600;
+    margin-bottom:3px;
+  }
+  .komi-name .sub-pill{
+    font-size:10px;
+    font-weight:500;
+    padding:1px 7px;
+    border-radius:999px;
+    background:rgba(226,109,155,0.16);
+    border:1px solid rgba(226,109,155,0.35);
+    color:#ffb6d1;
+  }
+  .komi-speech{font-size:13px;color:#f5f3ff;line-height:1.45;word-break:break-word}
+
+  header{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin-bottom:12px;
+    flex-wrap:wrap;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:13px 16px;
+    backdrop-filter:blur(12px) saturate(130%);
+    -webkit-backdrop-filter:blur(12px) saturate(130%);
+    box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,0.06);
+  }
+  h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.2px;display:flex;align-items:center;gap:8px}
+  .tag{font-size:11px;padding:2px 9px;border-radius:99px;background:rgba(34,37,66,0.75);color:var(--dim);border:1px solid var(--line)}
+  .dot{width:9px;height:9px;border-radius:99px;background:#595676;display:inline-block;transition:.25s;flex:none}
+  .dot.on{background:var(--ok);box-shadow:0 0 12px var(--ok)}
   .dot.busy{background:var(--warn);animation:pulse 1s infinite}
   @keyframes pulse{50%{opacity:.35}}
 
   button{
     font:inherit;color:var(--txt);background:var(--panel2);border:1px solid var(--line);
-    padding:9px 16px;border-radius:10px;cursor:pointer;transition:.16s;white-space:nowrap;
+    padding:9px 16px;border-radius:11px;cursor:pointer;transition:.18s ease;white-space:nowrap;
   }
-  button:hover:not(:disabled){background:#232935;border-color:#39414e}
+  button:hover:not(:disabled){background:rgba(46,50,86,0.85);border-color:rgba(157,123,255,0.48)}
   button:disabled{opacity:.4;cursor:not-allowed}
-  button.primary{background:linear-gradient(180deg,#4c8dff,#3a6fd8);border-color:#3a6fd8;font-weight:600}
-  button.primary:hover:not(:disabled){background:linear-gradient(180deg,#5d99ff,#3a6fd8)}
-  button.danger{color:#ff8b95;border-color:#4a2027}
-  button.danger:hover:not(:disabled){background:#2a161a}
+  button.primary{
+    background:linear-gradient(135deg,#9d7bff,#7052e5);
+    border-color:rgba(195,175,255,0.45);
+    font-weight:600;
+    color:#fff;
+    box-shadow:0 4px 14px rgba(115,83,229,0.35);
+  }
+  button.primary:hover:not(:disabled){background:linear-gradient(135deg,#ad8eff,#7f62f0)}
+  button.danger{color:#ff9dad;border-color:rgba(255,107,129,0.35)}
+  button.danger:hover:not(:disabled){background:rgba(56,22,34,0.72)}
 
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:14px}
-  .card h2{font-size:13px;margin:0 0 14px;color:var(--dim);font-weight:600;letter-spacing:.6px;text-transform:uppercase}
+  .card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:16px 18px;
+    margin-bottom:12px;
+    backdrop-filter:blur(12px) saturate(130%);
+    -webkit-backdrop-filter:blur(12px) saturate(130%);
+    box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,0.06);
+    transition:opacity .3s ease, transform .3s ease;
+  }
+  .card h2{
+    font-size:12px;margin:0 0 13px;color:#cfc7f4;font-weight:650;
+    letter-spacing:.7px;text-transform:uppercase;display:flex;align-items:center;gap:7px;
+  }
+  .card h2::before{
+    content:"";width:4px;height:12px;border-radius:99px;
+    background:linear-gradient(180deg,var(--acc),var(--sakura));
+  }
 
-  .batt{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-  .batt .item{background:var(--panel2);border-radius:11px;padding:14px 12px;text-align:center}
-  .batt .lbl{font-size:11px;color:var(--dim);margin-bottom:8px}
-  .batt .val{font-size:26px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.1}
-  .batt .val small{font-size:13px;color:var(--dim);font-weight:400}
-  .batt .bar{height:4px;border-radius:99px;background:#2a3038;margin-top:9px;overflow:hidden}
-  .batt .bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+  .batt{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
+  .batt .item{background:var(--panel2);border:1px solid var(--line-soft);border-radius:13px;padding:13px 10px;text-align:center}
+  .batt .lbl{font-size:11.5px;color:var(--dim);margin-bottom:6px}
+  .batt .val{font-size:25px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+  .batt .val small{font-size:12.5px;color:var(--dim);font-weight:400;margin-left:1px}
+  .batt .bar{height:4px;border-radius:99px;background:rgba(255,255,255,0.08);margin-top:9px;overflow:hidden}
+  .batt .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--ok));width:0;transition:width .4s}
   .batt .chg{font-size:10px;color:var(--ok);height:14px;margin-top:4px}
 
   .seg{display:flex;gap:8px;flex-wrap:wrap}
-  .seg button{flex:1;min-width:96px;padding:12px 8px;text-align:center}
-  .seg button.active{background:#1f3a68;border-color:var(--acc);color:#cfe0ff;font-weight:600}
+  .seg button{flex:1;min-width:96px;padding:11px 8px;text-align:center;background:var(--panel2);border:1px solid var(--line-soft)}
+  .seg button.active{
+    background:linear-gradient(135deg,rgba(157,123,255,0.34),rgba(226,109,155,0.24));
+    border-color:rgba(176,149,255,0.85);
+    color:#fff;font-weight:600;
+    box-shadow:0 0 0 1px rgba(157,123,255,0.25), 0 6px 16px rgba(115,83,229,0.25);
+  }
 
-  .row{display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--line)}
+  .row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.07)}
   .row:last-child{border-bottom:none}
   .row .k{color:var(--dim);font-size:13px}
   .row .v{font-variant-numeric:tabular-nums}
 
-  .sw{position:relative;width:46px;height:26px;border-radius:99px;background:#2a3038;cursor:pointer;transition:.2s;border:none;padding:0;flex:none}
-  .sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:99px;background:#6b7482;transition:.2s}
-  .sw.on{background:#1f3a68}
-  .sw.on::after{left:23px;background:var(--acc)}
+  .sw{position:relative;width:46px;height:26px;border-radius:99px;background:rgba(255,255,255,0.14);cursor:pointer;transition:.2s;border:1px solid var(--line-soft);padding:0;flex:none}
+  .sw::after{content:"";position:absolute;top:2px;left:3px;width:20px;height:20px;border-radius:99px;background:#8c87ab;transition:.2s}
+  .sw.on{background:linear-gradient(135deg,rgba(157,123,255,0.55),rgba(226,109,155,0.45));border-color:rgba(176,149,255,0.8)}
+  .sw.on::after{left:22px;background:#fff;box-shadow:0 0 8px rgba(157,123,255,0.6)}
 
   pre.log{
-    background:#0a0c0f;border:1px solid var(--line);border-radius:11px;padding:12px;
-    height:220px;overflow:auto;font:11.5px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;
-    margin:0;color:#9aa4b2;white-space:pre-wrap;word-break:break-all;
+    background:rgba(8,9,18,0.78);border:1px solid rgba(179,156,255,0.16);border-radius:12px;padding:12px;
+    height:215px;overflow:auto;font:11.5px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;
+    margin:0;color:#b5b0d1;white-space:pre-wrap;word-break:break-all;
   }
-  pre.log .tx{color:#7cc4ff}
-  pre.log .rx{color:#8fe0b5}
-  pre.log .er{color:#ff8b95}
-  pre.log .sy{color:#c8a2ff}
+  pre.log .tx{color:#8cc8ff}
+  pre.log .rx{color:#78f0bc}
+  pre.log .er{color:#ff8fa2}
+  pre.log .sy{color:#cfa8ff}
 
   .hint{font-size:12.5px;color:var(--dim);line-height:1.75}
   .hint b{color:var(--txt);font-weight:600}
-  .hint code{background:#1b1f26;padding:1px 6px;border-radius:5px;font-size:11.5px;color:#9dc0ff}
+  .hint code{background:rgba(28,31,56,0.85);border:1px solid rgba(179,156,255,0.2);padding:1px 6px;border-radius:5px;font-size:11.5px;color:#cbb8ff}
 
   .cmdbar{display:flex;gap:8px}
   .cmdbar input{
-    flex:1;background:#0a0c0f;border:1px solid var(--line);color:var(--txt);
-    padding:9px 12px;border-radius:9px;font:12.5px ui-monospace,Consolas,monospace;outline:none;min-width:0;
+    flex:1;background:rgba(8,9,18,0.78);border:1px solid rgba(179,156,255,0.2);color:var(--txt);
+    padding:9px 12px;border-radius:10px;font:12.5px ui-monospace,Consolas,monospace;outline:none;min-width:0;
   }
   .cmdbar input:focus{border-color:var(--acc)}
 
-  .banner{padding:11px 14px;border-radius:11px;font-size:13px;margin-bottom:14px;display:none;line-height:1.6}
+  .banner{
+    padding:11px 14px;border-radius:13px;font-size:13px;margin-bottom:12px;display:none;line-height:1.6;
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  }
   .banner.show{display:block}
-  .banner.err{background:#2a161a;border:1px solid #4a2027;color:#ffb3ba}
-  .banner.warn{background:#2a2314;border:1px solid #4a3d20;color:#ffd18b}
-  .banner.ok{background:#0f2419;border:1px solid #1e4433;color:#8fe0b5}
+  .banner.err{background:rgba(48,20,30,0.84);border:1px solid rgba(255,107,129,0.42);color:#ffc2cc}
+  .banner.warn{background:rgba(46,35,20,0.82);border:1px solid rgba(255,190,92,0.38);color:#ffe0a8}
+  .banner.ok{background:rgba(15,43,32,0.82);border:1px solid rgba(74,227,168,0.38);color:#b7f7dc}
 
-  details summary{cursor:pointer;color:var(--dim);font-size:13px;user-select:none;padding:2px 0}
+  details summary{cursor:pointer;color:#cfc7f4;font-size:13px;user-select:none;padding:2px 0;font-weight:600}
   details[open] summary{margin-bottom:12px}
   .muted{color:var(--dim);font-size:12px}
 
-  /* ---- 手机竖屏适配 ---- */
+  @media (max-width:720px){
+    .komi-bg{
+      background-image:url("./assets/komi-hero-mobile.webp");
+      background-position:center 20%;
+    }
+    .komi-scrim{
+      background:
+        linear-gradient(180deg, rgba(11,12,24,0.68) 0%, rgba(13,14,28,0.72) 55%, rgba(11,12,24,0.86) 100%),
+        radial-gradient(600px 420px at 50% 0%, rgba(157,123,255,0.16), transparent 65%);
+    }
+  }
   @media (max-width: 560px) {
-    body { padding: 16px 12px 48px; font-size: 13.5px; }
+    body { padding: 14px 12px 54px; font-size: 13.5px; }
     .wrap { max-width: 100%; }
-    header { gap: 8px; margin-bottom: 14px; }
+    header { gap: 8px; margin-bottom: 12px; padding:12px 14px; }
     h1 { font-size: 16px; }
     header > div[style*="margin-left"] { margin-left: 0 !important; width: 100%; }
     header button { flex: 1; }
-    .card { padding: 14px; border-radius: 12px; }
+    .card { padding: 14px; border-radius: 14px; }
     .batt { gap: 8px; }
     .batt .item { padding: 11px 6px; }
     .batt .lbl { font-size: 10.5px; }
@@ -115,13 +332,39 @@
     .cmdbar { flex-wrap: wrap; }
     .cmdbar input { flex: 1 1 100%; }
     .cmdbar button { flex: 1 1 100%; }
-    details summary { padding: 10px 0; }
+    details summary { padding: 8px 0; }
     .hint { font-size: 12px; }
+    .komi-avatar-wrap{width:54px;height:54px}
   }
 </style>
 </head>
 <body>
+<div class="komi-bg" aria-hidden="true"></div>
+<div class="komi-scrim" aria-hidden="true"></div>
+
 <div class="wrap">
+  <div class="topbar">
+    <nav class="nav-pills" aria-label="页面切换">
+      <a href="./index.html" class="cur">RFCOMM 桌面</a>
+      <a href="./ble.html">BLE 通道</a>
+      <a href="./diagnose.html">环境自检</a>
+    </nav>
+    <button class="peek-btn" id="btnPeek" type="button">✨ 壁纸透视</button>
+  </div>
+
+  <div class="komi-hero">
+    <div class="komi-avatar-wrap" id="komiAvatarBtn" title="戳戳古见同学">
+      <img src="./assets/komi-avatar.webp" alt="古见同学">
+      <span class="komi-ear-badge">♬</span>
+    </div>
+    <div class="komi-bubble">
+      <div class="komi-name">
+        <span>古见硝子 · 耳机看板</span>
+        <span class="sub-pill" id="komiMoodTag">待机中</span>
+      </div>
+      <div class="komi-speech" id="komiSpeech">「……那个，这是桌面 RFCOMM 控制台。要连接耳机吗？」</div>
+    </div>
+  </div>
 
   <header>
     <h1><span class="dot" id="dot"></span>Buds Pro 2 控制台</h1>
@@ -138,13 +381,13 @@
     <h2>电量</h2>
     <div class="batt">
       <div class="item">
-        <div class="lbl">左耳</div>
+        <div class="lbl">左耳 L</div>
         <div class="val"><span id="battL">--</span><small>%</small></div>
         <div class="bar"><i id="barL"></i></div>
         <div class="chg" id="chgL"></div>
       </div>
       <div class="item">
-        <div class="lbl">右耳</div>
+        <div class="lbl">右耳 R</div>
         <div class="val"><span id="battR">--</span><small>%</small></div>
         <div class="bar"><i id="barR"></i></div>
         <div class="chg" id="chgR"></div>
@@ -161,19 +404,20 @@
   <div class="card">
     <h2>降噪</h2>
     <div class="seg" id="noiseSeg">
-      <button data-noise="2">深度降噪</button>
-      <button data-noise="4">通透模式</button>
-      <button data-noise="1">关闭</button>
+      <button data-noise="2">🎧 深度降噪</button>
+      <button data-noise="4">🌬 通透模式</button>
+      <button data-noise="1">○ 关闭</button>
     </div>
   </div>
 
   <div class="card">
-    <h2>音效</h2>
+    <h2>音效 · 丹拿调音</h2>
     <div class="seg" id="eqSeg">
       <button data-eq="0">均衡</button>
-      <button data-eq="1">低音增强</button>
-      <button data-eq="2">人声清晰</button>
-      <button data-eq="3">饱满</button>
+      <button data-eq="1">深海低音</button>
+      <button data-eq="2">纯净人声</button>
+      <button data-eq="3">明快清亮</button>
+      <button data-eq="7">汉斯季默</button>
     </div>
   </div>
 
@@ -214,7 +458,7 @@
         <p><b>3. 关掉手机上正在连着的欢律。</b>一副耳机同时只接受一个控制连接，手机 App 占着就连不上。</p>
         <p><b>4. 点「连接耳机」后弹出的选择框里要选到耳机。</b>如果列表空着，说明系统还没建立 SDP 缓存 —— 先在 Windows 里播放几秒音乐，让音频链路起来，再试。</p>
         <p><b>5. 用 <code>chrome://device-log</code> 看底层报错</b>，蓝牙相关错误会在这里显示，比 JS 异常详细得多。</p>
-        <p><b>6. 如果一直失败</b>，说明你的固件对 BLE/SDP 的暴露方式不同，改走 GATT 路径（见 README 的方案 B）。</p>
+        <p><b>6. 如果一直失败</b>，说明你的固件对 BLE/SDP 的暴露方式不同，改走 GATT 路径：<a href="./ble.html" style="color:#cbb8ff">ble.html</a>。</p>
       </div>
     </details>
   </div>
@@ -259,8 +503,6 @@ const NOISE = { OFF:1, ANC:2, TRANSPARENT:4 };
 
 /* ============================================================
    帧编解码
-   外层: AA | LEN(varint) | control | reserved | inner...
-   内层: cmd(u16 LE) | seq(u8) | plen(u16 LE) | payload
    ============================================================ */
 
 function encodeFrame(cmd, seq, payload) {
@@ -272,28 +514,25 @@ function encodeFrame(cmd, seq, payload) {
   body[4] = (payload.length >> 8) & 0xff;
   body.set(payload, 5);
 
-  const len = 2 + body.length; // control + reserved + inner
+  const len = 2 + body.length;
   const lenBytes = [];
   let v = len;
   do { lenBytes.push(v & 0x7f); v >>>= 7; } while (v > 0);
-  // 7-bit little-endian varint，除最后一字节外都置 continuation 位
   for (let i = 0; i < lenBytes.length - 1; i++) lenBytes[i] |= 0x80;
 
   const out = new Uint8Array(1 + lenBytes.length + 2 + body.length);
   let o = 0;
   out[o++] = 0xAA;
   for (const b of lenBytes) out[o++] = b;
-  out[o++] = 0x00; // control：不分片
-  out[o++] = 0x00; // reserved
+  out[o++] = 0x00;
+  out[o++] = 0x00;
   out.set(body, o);
   return out;
 }
 
-/** 从缓冲区里切出一个完整帧；返回 null 表示数据还不够 */
 function decodeFrame(buf) {
   if (buf.length < 4) return null;
   if (buf[0] !== 0xAA) {
-    // 丢掉无效前导字节
     const idx = buf.indexOf(0xAA);
     if (idx < 0) return { reset: true, consumed: buf.length };
     return { reset: true, consumed: idx };
@@ -312,8 +551,6 @@ function decodeFrame(buf) {
 
   const ctrl = buf[i];
   const fragBits = ctrl & 0x03;
-  // 未分片：control + reserved 之后就是 inner
-  // 分片：control + reserved + 一个 fragment 字节（本页面不发大包，只做防御性跳过）
   const innerStart = i + 2 + (fragBits === 0 ? 0 : 1);
   const inner = buf.subarray(innerStart, total);
   if (inner.length < 5) return { reset: true, consumed: total };
@@ -342,27 +579,18 @@ class OpoSession extends EventTarget {
   #writer = null;
   #buf = new Uint8Array(0);
   #seq = 0;
-  #pending = new Map(); // "cmd:seq" -> {resolve, reject, timer}
+  #pending = new Map();
   #closing = false;
 
   get connected() { return this.#port !== null; }
 
-  /** 必须在用户手势里同步调用（requestPort 要是第一个 await） */
   static async pick() {
-    // 只给 allowlist、不给 filters：自定义 UUID 端口会被放出来，
-    // 只暴露 SPP 的机型也能出现在选择框里。
     return navigator.serial.requestPort({
       allowedBluetoothServiceClassIds: [OPO_SERVICE_UUID, OPO_FALLBACK_UUID],
     });
   }
 
   async open(port, timeoutMs = 25000) {
-    // 注意：这里不先赋 #port。connected 以 #port 判定，
-    // 若提前赋值，电量定时器会在端口尚未打开时就发帧（日志里出现假 TX）。
-    // Android 的 RFCOMM connect() 自带约 12 秒超时，之后会回传真实错误原因。
-    // 所以这里的兜底必须设在它之后（25s），否则会抢在 Android 前面把
-    // socket 销毁，反而吞掉真正的错误信息
-    // （表现为 device-log 里的 "Callback pending at destruction"）。
     const info = port.getInfo();
     this.dispatchEvent(new CustomEvent("portinfo", { detail: info }));
 
@@ -370,21 +598,20 @@ class OpoSession extends EventTarget {
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error("OPEN_TIMEOUT")), timeoutMs);
     });
-    // RFCOMM 下 baudRate 无实际意义，但接口要求必填
     const opening = port.open({ baudRate: 115200, bufferSize: 64 * 1024 });
-    opening.catch(() => {}); // 超时后原 Promise 可能无人接收，先吞掉
+    opening.catch(() => {});
 
     try {
       await Promise.race([opening, timeout]);
     } catch (err) {
       clearTimeout(timer);
-      try { await port.close(); } catch { /* 可能仍在 opening，关不掉属正常 */ }
+      try { await port.close(); } catch {}
       this.#port = null;
       throw err;
     }
     clearTimeout(timer);
 
-    this.#port = port;   // 打开成功后才算连接
+    this.#port = port;
     this.#reader = port.readable.getReader();
     this.#writer = port.writable.getWriter();
     this.#closing = false;
@@ -436,7 +663,6 @@ class OpoSession extends EventTarget {
       clearTimeout(waiter.timer);
       waiter.resolve(payload);
     }
-    // 异步推送（降噪被手势切换等）单独广播
     if ((cmd & 0x8000) === 0) {
       this.dispatchEvent(new CustomEvent("push", { detail: { cmd, seq, payload } }));
     }
@@ -447,7 +673,6 @@ class OpoSession extends EventTarget {
     await this.#writer.write(bytes);
   }
 
-  /** 发一条并等回包；返回回包 payload（首字节为状态码） */
   request(cmd, payload = new Uint8Array(0), timeoutMs = 2500) {
     if (!this.connected) return Promise.reject(new Error("未连接"));
     const seq = this.#seq++ & 0xff;
@@ -469,7 +694,6 @@ class OpoSession extends EventTarget {
     });
   }
 
-  /** 只发不等 */
   async send(cmd, payload = new Uint8Array(0)) {
     const seq = this.#seq++ & 0xff;
     const frame = encodeFrame(cmd, seq, payload);
@@ -560,20 +784,16 @@ async function handshake() {
   log("── 握手开始 ──");
   setStatus("握手…", "busy");
 
-  // 1. 读远端能力
   const caps = await session.request(CMD.CAPS, new Uint8Array(0));
   log("能力回包 status=" + caps[0] + " bits=" + hexCompact(caps.subarray(1)));
 
-  // 2. vendor id
   await session.request(CMD.VENDOR, new Uint8Array([0xff, 0xff])).catch(() => null);
 
-  // 3. 读支持的事件并注册推送
   const ev = await session.request(CMD.EVENTS, new Uint8Array(0)).catch(() => null);
   if (ev && ev.length >= 2) {
     const count = ev[1];
     const codes = Array.from(ev.subarray(2, 2 + count));
     log("设备事件: " + (codes.length ? codes.map(c => c.toString(16)).join(" ") : "（无）"));
-    // 必须注册，否则在耳朵上捏出来的降噪切换永远不会回传给网页
     if (codes.length) {
       const reg = new Uint8Array(1 + codes.length);
       reg[0] = codes.length;
@@ -583,10 +803,8 @@ async function handshake() {
     }
   }
 
-  // 4. 电量
   await refreshBattery();
 
-  // 5. product id
   await session.request(CMD.PRODUCT, new Uint8Array(0)).then((p) => {
     if (p.length >= 4) {
       const id = ((p[3] << 16) | (p[2] << 8) | p[1]).toString(16).padStart(6, "0").toUpperCase();
@@ -595,10 +813,8 @@ async function handshake() {
     }
   }).catch(() => null);
 
-  // 6. MTU 交换
   await session.request(CMD.MTU, new Uint8Array([0x00, 0x02])).catch(() => null);
 
-  // 7. 读当前降噪 / EQ 状态
   await readNoise();
   await readSwitches();
 
@@ -609,7 +825,6 @@ async function handshake() {
 /* ---------- 各项读写 ---------- */
 
 function parseBattery(payload) {
-  // [status, count, (devType, level) * count]
   const out = { L: null, R: null, C: null, charging: { L: false, R: false, C: false } };
   if (payload.length < 2) return out;
   const count = payload[1];
@@ -632,7 +847,7 @@ function paintBattery(b) {
     const v = b[key];
     $(val).textContent = v === null ? "--" : v;
     barEl.style.width = (v === null ? 0 : v) + "%";
-    barEl.style.background = v === null ? "#2a3038" : v <= 15 ? "var(--err)" : v <= 30 ? "var(--warn)" : "var(--ok)";
+    barEl.style.background = v === null ? "rgba(255,255,255,0.08)" : v <= 15 ? "var(--err)" : v <= 30 ? "var(--warn)" : "linear-gradient(90deg,var(--acc),var(--ok))";
     chgEl.textContent = b.charging[key[0] === "L" ? "L" : key[0] === "R" ? "R" : "C"] ? "充电中" : "";
   };
   paint("L", "battL", $("chgL"), $("barL"));
@@ -644,15 +859,14 @@ async function refreshBattery() {
   try {
     const p = await session.request(CMD.BATTERY, new Uint8Array(0));
     paintBattery(parseBattery(p));
-  } catch (e) { /* 静默 */ }
+  } catch (e) {}
 }
 
 async function readNoise() {
   try {
     const p = await session.request(CMD.NOISE_Q, new Uint8Array([0x01, 0x01]), 1500);
-    // [status, action, type, bitmap]
     if (p.length >= 4) applyNoiseUI(p[3]);
-  } catch { /* 部分固件不回 */ }
+  } catch {}
 }
 
 function applyNoiseUI(bitmap) {
@@ -663,7 +877,6 @@ function applyNoiseUI(bitmap) {
 }
 
 async function setNoise(mode) {
-  // payload: action(01=写) type(01) bitmap
   await session.send(CMD.NOISE_W, new Uint8Array([0x01, 0x01, mode]));
   applyNoiseUI(mode);
   setTimeout(readNoise, 400);
@@ -671,11 +884,9 @@ async function setNoise(mode) {
 
 async function readSwitches() {
   try {
-    // 查询一组常用开关：游戏模式 0x06、佩戴检测 0x04、多点 0x0b
     const ids = [0x0a, 0x05, 0x04, 0x0b, 0x0c, 0x0f, 0x11, 0x18, 0x06, 0x1d, 0x1c];
     const p = new Uint8Array([ids.length, ...ids]);
     const r = await session.request(CMD.SWITCHES, p, 1500);
-    // [status, count, (id, value) * count]
     if (r.length >= 2) {
       const count = r[1];
       for (let i = 0; i < count; i++) {
@@ -684,7 +895,7 @@ async function readSwitches() {
         if (r[off] === 0x06) applyGameUI(r[off + 1] === 1);
       }
     }
-  } catch { /* 忽略 */ }
+  } catch {}
 }
 
 function applyGameUI(on) {
@@ -717,7 +928,7 @@ $("btnConnect").addEventListener("click", async () => {
   $("btnConnect").disabled = true;
   setStatus("选择设备…", "busy");
   try {
-    const port = await OpoSession.pick();   // 必须是手势里的第一个 await
+    const port = await OpoSession.pick();
     const info = port.getInfo();
     const svcId = info.bluetoothServiceClassId || "(非蓝牙端口)";
     logRaw("── 选中端口: " + svcId + " ──");
@@ -822,19 +1033,74 @@ $("btnRaw").addEventListener("click", async () => {
   }
 });
 
-// 电量定时刷新
 setInterval(() => {
   if (session.connected) refreshBattery();
 }, 15000);
 
-// 初始提示
 (() => {
   if (!("serial" in navigator)) {
-    say("当前浏览器不支持 Web Serial。请用桌面版 Chrome / Edge 打开本页面。", "err", 0);
+    say("当前浏览器不支持 Web Serial。请用桌面版 Chrome / Edge，或改用顶部的 BLE 通道。", "err", 0);
     $("btnConnect").disabled = true;
   } else if (!window.isSecureContext) {
     say("必须使用 https 或 localhost 打开，file:// 不行。", "err", 0);
   }
+})();
+
+/* ---------- 古见同学 UI 氛围增强 ---------- */
+(() => {
+  const peekBtn = $("btnPeek");
+  peekBtn?.addEventListener("click", () => {
+    const on = document.body.classList.toggle("peek");
+    peekBtn.textContent = on ? "🎛 返回控制台" : "✨ 壁纸透视";
+  });
+
+  const idleLines = [
+    "「……那个，这是桌面 RFCOMM 控制台。要连接耳机吗？」",
+    "「（悄悄在本子上写：如果连不上，可以点顶部切到 BLE 通道试试）」",
+    "「……（先退出手机上的欢律 App，再点连接耳机哦）」"
+  ];
+  let idx = 0;
+  $("komiAvatarBtn")?.addEventListener("click", () => {
+    if (!session.connected) {
+      idx = (idx + 1) % idleLines.length;
+      $("komiSpeech").textContent = idleLines[idx];
+    } else {
+      $("komiSpeech").textContent = "「……♪（古见同学正在专心听歌中）」";
+    }
+  });
+
+  function syncKomi() {
+    const st = statusText.textContent;
+    const mood = $("komiMoodTag");
+    const speech = $("komiSpeech");
+    if (st.indexOf("已连接") >= 0) {
+      if (state.anc === 2) {
+        mood.textContent = "静谧降噪中";
+        speech.textContent = "「嘘……周围变安静了，可以安心听歌了呢 ♪」";
+      } else if (state.anc === 4) {
+        mood.textContent = "通透倾听中";
+        speech.textContent = "「……现在切换到了通透模式。」";
+      } else {
+        mood.textContent = "已连接 ♪";
+        speech.textContent = "「……连上了！需要切换降噪或丹拿音效吗？」";
+      }
+    } else if (st.indexOf("握手") >= 0 || st.indexOf("连接中") >= 0 || st.indexOf("选择") >= 0) {
+      mood.textContent = "连接中…";
+      speech.textContent = "「……正在尝试和耳机建立连接（有点小紧张）……」";
+    } else if (st.indexOf("失败") >= 0) {
+      mood.textContent = "小失落";
+      speech.textContent = "「……没有连上呢。要不试试顶部的「BLE 通道」？」";
+    } else if (st.indexOf("断开") >= 0) {
+      mood.textContent = "已断开";
+      speech.textContent = "「……耳机已断开，期待下次再一起听歌。」";
+    }
+  }
+
+  const obs = new MutationObserver(syncKomi);
+  obs.observe(statusText, { childList: true, characterData: true, subtree: true });
+  document.querySelectorAll("#noiseSeg button, #eqSeg button").forEach((b) => {
+    b.addEventListener("click", () => setTimeout(syncKomi, 50));
+  });
 })();
 </script>
 </body>

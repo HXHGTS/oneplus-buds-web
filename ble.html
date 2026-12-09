@@ -3,63 +3,436 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Buds Pro 2（BLE 通道）</title>
+<meta name="theme-color" content="#121324">
+<link rel="icon" type="image/png" href="./assets/komi-favicon.png">
+<title>Buds Pro 2 · 古见同学控制台 (BLE)</title>
 <style>
-  :root{--bg:#0b0d10;--panel:#14171c;--panel2:#1b1f26;--line:#262b33;--txt:#e8ecf2;
-        --dim:#87909e;--acc:#4c8dff;--ok:#31c48d;--warn:#f5a524;--err:#f14d5a}
+  :root{
+    --bg:#0d0e1a;
+    --panel:rgba(16,18,32,0.72);
+    --panel-strong:rgba(20,22,40,0.84);
+    --panel2:rgba(28,31,54,0.68);
+    --line:rgba(179,156,255,0.18);
+    --line-soft:rgba(255,255,255,0.08);
+    --txt:#f2efff;
+    --dim:#a8a4c6;
+    --acc:#9d7bff;
+    --acc-deep:#7353e5;
+    --sakura:#e26d9b;
+    --ok:#4ae3a8;
+    --warn:#ffbe5c;
+    --err:#ff6b81;
+    --shadow:0 12px 32px rgba(6,7,18,0.45);
+  }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  body{margin:0;background:radial-gradient(1200px 600px at 50% -20%,#182233 0%,var(--bg) 60%);
-       color:var(--txt);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
-       min-height:100vh;padding:20px 14px 56px}
-  .wrap{max-width:640px;margin:0 auto}
-  header{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
-  h1{font-size:17px;margin:0;font-weight:650}
-  .dot{width:8px;height:8px;border-radius:99px;background:#4a5361;transition:.3s}
-  .dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+  html{background:var(--bg)}
+  body{
+    margin:0;
+    color:var(--txt);
+    font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI","Microsoft YaHei",sans-serif;
+    min-height:100vh;
+    padding:16px 14px 64px;
+    position:relative;
+    overflow-x:hidden;
+  }
+
+  /* ---- 古见同学沉浸式背景层 ---- */
+  .komi-bg{
+    position:fixed;
+    inset:0;
+    z-index:-2;
+    background-color:var(--bg);
+    background-image:url("./assets/komi-hero-wide.webp");
+    background-size:cover;
+    background-position:right center;
+    background-repeat:no-repeat;
+    transition:transform .45s ease, filter .45s ease;
+  }
+  .komi-scrim{
+    position:fixed;
+    inset:0;
+    z-index:-1;
+    pointer-events:none;
+    background:
+      linear-gradient(90deg, rgba(11,12,24,0.84) 0%, rgba(13,14,28,0.62) 52%, rgba(14,15,30,0.22) 100%),
+      radial-gradient(900px 520px at 18% 0%, rgba(157,123,255,0.16), transparent 65%);
+    transition:opacity .35s ease;
+  }
+  body.peek .komi-scrim{opacity:0.2}
+  body.peek .wrap > *:not(.topbar){
+    opacity:0.08;
+    transform:translateY(6px);
+    pointer-events:none;
+  }
+
+  .wrap{
+    max-width:650px;
+    margin:0 auto;
+    transition:opacity .3s ease;
+  }
+  /* 宽屏左偏，给右侧窗边的古见同学完整留白 */
+  @media(min-width:1100px){
+    .wrap{margin:0 auto 0 clamp(32px, 7vw, 118px)}
+  }
+
+  /* ---- 顶部导航胶囊 ---- */
+  .topbar{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    flex-wrap:wrap;
+    margin-bottom:12px;
+  }
+  .nav-pills{
+    display:flex;
+    align-items:center;
+    gap:4px;
+    padding:4px;
+    border-radius:999px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    backdrop-filter:blur(12px) saturate(130%);
+    -webkit-backdrop-filter:blur(12px) saturate(130%);
+  }
+  .nav-pills a{
+    text-decoration:none;
+    color:var(--dim);
+    font-size:12px;
+    padding:5px 12px;
+    border-radius:999px;
+    transition:.18s;
+    white-space:nowrap;
+  }
+  .nav-pills a:hover{color:var(--txt);background:rgba(255,255,255,0.06)}
+  .nav-pills a.cur{
+    color:#fff;
+    font-weight:600;
+    background:linear-gradient(135deg,rgba(157,123,255,0.85),rgba(226,109,155,0.75));
+    box-shadow:0 2px 10px rgba(157,123,255,0.35);
+  }
+  .peek-btn{
+    font-size:12px;
+    padding:6px 12px;
+    border-radius:999px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    color:var(--dim);
+    backdrop-filter:blur(12px);
+    -webkit-backdrop-filter:blur(12px);
+    cursor:pointer;
+  }
+  .peek-btn:hover{color:var(--txt);border-color:rgba(157,123,255,0.45)}
+
+  /* ---- 古见看板娘 Hero 卡 ---- */
+  .komi-hero{
+    display:flex;
+    align-items:center;
+    gap:14px;
+    background:linear-gradient(135deg, rgba(22,24,45,0.78), rgba(16,17,32,0.66));
+    border:1px solid rgba(185,160,255,0.26);
+    border-radius:18px;
+    padding:12px 14px;
+    margin-bottom:12px;
+    backdrop-filter:blur(12px) saturate(135%);
+    -webkit-backdrop-filter:blur(12px) saturate(135%);
+    box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,0.08);
+  }
+  .komi-avatar-wrap{
+    position:relative;
+    flex:none;
+    width:62px;
+    height:62px;
+    border-radius:16px;
+    padding:2px;
+    background:linear-gradient(135deg, var(--acc), var(--sakura));
+    box-shadow:0 4px 16px rgba(157,123,255,0.32);
+    cursor:pointer;
+    transition:transform .2s ease;
+  }
+  .komi-avatar-wrap:active{transform:scale(0.95)}
+  .komi-avatar-wrap img{
+    width:100%;
+    height:100%;
+    display:block;
+    border-radius:14px;
+    object-fit:cover;
+  }
+  .komi-ear-badge{
+    position:absolute;
+    right:-5px;
+    bottom:-5px;
+    font-size:10px;
+    line-height:1;
+    padding:4px 6px;
+    border-radius:999px;
+    background:#17182c;
+    border:1px solid rgba(185,160,255,0.42);
+    color:#e6dcff;
+  }
+  .komi-bubble{flex:1;min-width:0}
+  .komi-name{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    font-size:11.5px;
+    color:#d6cbff;
+    font-weight:600;
+    margin-bottom:3px;
+  }
+  .komi-name .sub-pill{
+    font-size:10px;
+    font-weight:500;
+    padding:1px 7px;
+    border-radius:999px;
+    background:rgba(226,109,155,0.16);
+    border:1px solid rgba(226,109,155,0.35);
+    color:#ffb6d1;
+  }
+  .komi-speech{
+    font-size:13px;
+    color:#f5f3ff;
+    line-height:1.45;
+    word-break:break-word;
+  }
+
+  /* ---- 主头部控制条 ---- */
+  header{
+    display:flex;
+    align-items:center;
+    gap:9px;
+    margin-bottom:12px;
+    flex-wrap:wrap;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:16px;
+    padding:12px 14px;
+    backdrop-filter:blur(12px) saturate(130%);
+    -webkit-backdrop-filter:blur(12px) saturate(130%);
+    box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,0.06);
+  }
+  h1{font-size:16.5px;margin:0;font-weight:650;display:flex;align-items:center;gap:8px;letter-spacing:.2px}
+  .dot{width:9px;height:9px;border-radius:99px;background:#595676;transition:.3s;flex:none}
+  .dot.on{background:var(--ok);box-shadow:0 0 12px var(--ok)}
   .dot.busy{background:var(--warn);animation:pulse 1s infinite}
   @keyframes pulse{50%{opacity:.3}}
-  .tag{font-size:11px;padding:2px 9px;border-radius:99px;background:#1d2430;color:var(--dim);border:1px solid var(--line)}
-  button{font:inherit;color:var(--txt);background:var(--panel2);border:1px solid var(--line);
-         padding:11px 16px;border-radius:10px;cursor:pointer;transition:.16s}
-  button:disabled{opacity:.4}
-  button.primary{background:linear-gradient(180deg,#4c8dff,#3a6fd8);border-color:#3a6fd8;font-weight:600}
+  .tag{
+    font-size:11px;
+    padding:2px 9px;
+    border-radius:99px;
+    background:rgba(34,37,66,0.75);
+    color:var(--dim);
+    border:1px solid var(--line);
+  }
+  button{
+    font:inherit;
+    color:var(--txt);
+    background:var(--panel2);
+    border:1px solid var(--line);
+    padding:10px 15px;
+    border-radius:11px;
+    cursor:pointer;
+    transition:.18s ease;
+  }
+  button:hover:not(:disabled){
+    background:rgba(46,50,86,0.85);
+    border-color:rgba(157,123,255,0.48);
+  }
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button.primary{
+    background:linear-gradient(135deg,#9d7bff,#7052e5);
+    border-color:rgba(195,175,255,0.45);
+    font-weight:600;
+    color:#fff;
+    box-shadow:0 4px 14px rgba(115,83,229,0.35);
+  }
+  button.primary:hover:not(:disabled){
+    background:linear-gradient(135deg,#ad8eff,#7f62f0);
+  }
   .btns{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
-  .card h2{font-size:12px;margin:0 0 12px;color:var(--dim);letter-spacing:.6px;text-transform:uppercase;font-weight:600}
+
+  /* ---- 磨砂卡片 ---- */
+  .card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:16px;
+    padding:15px 16px;
+    margin-bottom:12px;
+    backdrop-filter:blur(12px) saturate(130%);
+    -webkit-backdrop-filter:blur(12px) saturate(130%);
+    box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,0.06);
+    transition:opacity .3s ease, transform .3s ease;
+  }
+  .card h2{
+    font-size:12px;
+    margin:0 0 12px;
+    color:#cfc7f4;
+    letter-spacing:.7px;
+    text-transform:uppercase;
+    font-weight:650;
+    display:flex;
+    align-items:center;
+    gap:7px;
+  }
+  .card h2::before{
+    content:"";
+    width:4px;
+    height:12px;
+    border-radius:99px;
+    background:linear-gradient(180deg,var(--acc),var(--sakura));
+  }
+
+  /* ---- 电量三格 ---- */
   .batt{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-  .batt .item{background:var(--panel2);border-radius:11px;padding:13px 8px;text-align:center}
-  .batt .lbl{font-size:11px;color:var(--dim);margin-bottom:6px}
-  .batt .val{font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}
-  .batt .val small{font-size:12px;color:var(--dim);font-weight:400}
+  .batt .item{
+    background:var(--panel2);
+    border:1px solid var(--line-soft);
+    border-radius:13px;
+    padding:12px 10px 11px;
+    text-align:center;
+  }
+  .batt .lbl{font-size:11.5px;color:var(--dim);margin-bottom:5px}
+  .batt .val{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15}
+  .batt .val small{font-size:12px;color:var(--dim);font-weight:400;margin-left:1px}
+  .batt-bar{
+    height:4px;
+    border-radius:99px;
+    background:rgba(255,255,255,0.08);
+    margin-top:8px;
+    overflow:hidden;
+  }
+  .batt-bar i{
+    display:block;
+    height:100%;
+    width:0%;
+    border-radius:99px;
+    background:linear-gradient(90deg,var(--acc),var(--ok));
+    transition:width .45s ease, background .3s ease;
+  }
+
+  /* ---- 按钮组 ---- */
   .seg{display:flex;gap:8px;flex-wrap:wrap}
-  .seg button{flex:1;min-width:88px;padding:12px 8px;text-align:center}
-  .seg button.active{background:#1f3a68;border-color:var(--acc);color:#cfe0ff;font-weight:600}
-  .row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+  .seg button{
+    flex:1;
+    min-width:92px;
+    padding:11px 8px;
+    text-align:center;
+    background:var(--panel2);
+    border:1px solid var(--line-soft);
+  }
+  .seg button.active{
+    background:linear-gradient(135deg,rgba(157,123,255,0.34),rgba(226,109,155,0.24));
+    border-color:rgba(176,149,255,0.85);
+    color:#fff;
+    font-weight:600;
+    box-shadow:0 0 0 1px rgba(157,123,255,0.25), 0 6px 16px rgba(115,83,229,0.25);
+  }
+
+  .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.07)}
   .row:last-child{border-bottom:none}
   .row .k{color:var(--dim);font-size:13px}
-  pre.log{background:#0a0c0f;border:1px solid var(--line);border-radius:11px;padding:11px;
-          height:200px;overflow:auto;font:11.5px/1.62 ui-monospace,Consolas,monospace;
-          margin:0;color:#9aa4b2;white-space:pre-wrap;word-break:break-all}
-  pre.log .tx{color:#7cc4ff} pre.log .rx{color:#8fe0b5}
-  pre.log .er{color:#ff8b95} pre.log .sy{color:#c8a2ff}
-  .banner{padding:12px 14px;border-radius:12px;font-size:13px;margin-bottom:12px;display:none;line-height:1.7}
+
+  pre.log{
+    background:rgba(8,9,18,0.78);
+    border:1px solid rgba(179,156,255,0.16);
+    border-radius:12px;
+    padding:11px;
+    height:200px;
+    overflow:auto;
+    font:11.5px/1.62 ui-monospace,Consolas,monospace;
+    margin:0;
+    color:#b5b0d1;
+    white-space:pre-wrap;
+    word-break:break-all;
+  }
+  pre.log .tx{color:#8cc8ff}
+  pre.log .rx{color:#78f0bc}
+  pre.log .er{color:#ff8fa2}
+  pre.log .sy{color:#cfa8ff}
+
+  .banner{
+    padding:12px 14px;
+    border-radius:13px;
+    font-size:13px;
+    margin-bottom:12px;
+    display:none;
+    line-height:1.7;
+    backdrop-filter:blur(12px);
+    -webkit-backdrop-filter:blur(12px);
+  }
   .banner.show{display:block}
-  .banner.ok{background:#0f2419;border:1px solid #1e4433;color:#a5ebc4}
-  .banner.warn{background:#2a2314;border:1px solid #4a3d20;color:#ffd18b}
-  .banner.err{background:#2a161a;border:1px solid #4a2027;color:#ffb3ba}
+  .banner.ok{background:rgba(15,43,32,0.82);border:1px solid rgba(74,227,168,0.38);color:#b7f7dc}
+  .banner.warn{background:rgba(46,35,20,0.82);border:1px solid rgba(255,190,92,0.38);color:#ffe0a8}
+  .banner.err{background:rgba(48,20,30,0.84);border:1px solid rgba(255,107,129,0.42);color:#ffc2cc}
+
   .hint{font-size:12.5px;color:var(--dim);line-height:1.8}
-  .hint code{background:#1b1f26;padding:1px 6px;border-radius:5px;font-size:11.5px;color:#9dc0ff}
+  .hint b{color:#f5f2ff}
+  .hint code{background:rgba(28,31,56,0.85);border:1px solid rgba(179,156,255,0.2);padding:1px 6px;border-radius:6px;font-size:11.5px;color:#cbb8ff}
+
+  .card.warn-card{border-color:rgba(255,190,92,0.35)}
+  .card.warn-card h2{color:var(--warn)}
+  .card.warn-card h2::before{background:linear-gradient(180deg,var(--warn),var(--sakura))}
+
+  .input-box{
+    background:rgba(8,9,18,0.78);
+    border:1px solid rgba(179,156,255,0.2);
+    color:var(--txt);
+    padding:10px 12px;
+    border-radius:10px;
+    font:13px ui-monospace,Consolas,monospace;
+    outline:none;
+  }
+  .input-box:focus{border-color:var(--acc)}
+
+  @media(max-width:720px){
+    .komi-bg{
+      background-image:url("./assets/komi-hero-mobile.webp");
+      background-position:center 20%;
+    }
+    .komi-scrim{
+      background:
+        linear-gradient(180deg, rgba(11,12,24,0.68) 0%, rgba(13,14,28,0.72) 55%, rgba(11,12,24,0.86) 100%),
+        radial-gradient(600px 420px at 50% 0%, rgba(157,123,255,0.16), transparent 65%);
+    }
+  }
   @media(max-width:560px){
-    body{padding:16px 12px 48px}
+    body{padding:14px 12px 54px}
     .btns{margin-left:0;width:100%}
     .btns button{flex:1}
     .seg button{min-width:calc(50% - 4px)}
     .batt .val{font-size:20px}
+    .komi-avatar-wrap{width:54px;height:54px}
   }
 </style>
 </head>
 <body>
+<div class="komi-bg" aria-hidden="true"></div>
+<div class="komi-scrim" aria-hidden="true"></div>
+
 <div class="wrap">
+  <div class="topbar">
+    <nav class="nav-pills" aria-label="页面切换">
+      <a href="./index.html">RFCOMM 桌面</a>
+      <a href="./ble.html" class="cur">BLE 通道</a>
+      <a href="./diagnose.html">环境自检</a>
+    </nav>
+    <button class="peek-btn" id="btnPeek" type="button">✨ 壁纸透视</button>
+  </div>
+
+  <div class="komi-hero">
+    <div class="komi-avatar-wrap" id="komiAvatarBtn" title="戳戳古见同学">
+      <img src="./assets/komi-avatar.webp" alt="古见同学">
+      <span class="komi-ear-badge">♬</span>
+    </div>
+    <div class="komi-bubble">
+      <div class="komi-name">
+        <span>古见硝子 · 耳机看板</span>
+        <span class="sub-pill" id="komiMoodTag">待机中</span>
+      </div>
+      <div class="komi-speech" id="komiSpeech">「……那个，要连上 Buds Pro 2 一起听歌吗？」</div>
+    </div>
+  </div>
+
   <header>
     <h1><span class="dot" id="dot"></span>BLE 通道</h1>
     <span class="tag" id="status">未连接</span>
@@ -76,9 +449,21 @@
   <div class="card">
     <h2>电量</h2>
     <div class="batt">
-      <div class="item"><div class="lbl">左耳</div><div class="val"><span id="bL">--</span><small>%</small></div></div>
-      <div class="item"><div class="lbl">右耳</div><div class="val"><span id="bR">--</span><small>%</small></div></div>
-      <div class="item"><div class="lbl">电池盒</div><div class="val"><span id="bC">--</span><small>%</small></div></div>
+      <div class="item">
+        <div class="lbl">左耳 L</div>
+        <div class="val"><span id="bL">--</span><small>%</small></div>
+        <div class="batt-bar"><i id="barL"></i></div>
+      </div>
+      <div class="item">
+        <div class="lbl">右耳 R</div>
+        <div class="val"><span id="bR">--</span><small>%</small></div>
+        <div class="batt-bar"><i id="barR"></i></div>
+      </div>
+      <div class="item">
+        <div class="lbl">电池盒</div>
+        <div class="val"><span id="bC">--</span><small>%</small></div>
+        <div class="batt-bar"><i id="barC"></i></div>
+      </div>
     </div>
   </div>
 
@@ -93,9 +478,9 @@
   <div class="card">
     <h2>降噪</h2>
     <div class="seg" id="segNoise">
-      <button data-n="2">降噪</button>
-      <button data-n="4">通透</button>
-      <button data-n="1">关闭</button>
+      <button data-n="2">🎧 降噪</button>
+      <button data-n="4">🌬 通透</button>
+      <button data-n="1">○ 关闭</button>
     </div>
   </div>
 
@@ -113,7 +498,7 @@
       已知生效档位：<code>0 均衡 / 1 深海低音 / 2 纯净人声 / 3 明快清亮 / 7 汉斯季默</code>。
     </p>
     <div id="probeOut" style="display:none;margin-top:12px;padding:10px;
-         background:#0a0c0f;border:1px solid var(--line);border-radius:10px;
+         background:rgba(8,9,18,0.78);border:1px solid var(--line);border-radius:10px;
          overflow-x:auto"></div>
   </div>
 
@@ -127,23 +512,17 @@
   <div class="card">
     <h2>原始命令</h2>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
-      <input id="rawCmd" placeholder="命令 010F" spellcheck="false"
-        style="flex:1;min-width:88px;background:#0a0c0f;border:1px solid var(--line);
-               color:var(--txt);padding:10px;border-radius:9px;
-               font:13px ui-monospace,Consolas,monospace">
-      <input id="rawPl" placeholder="载荷（可空）" spellcheck="false"
-        style="flex:1;min-width:88px;background:#0a0c0f;border:1px solid var(--line);
-               color:var(--txt);padding:10px;border-radius:9px;
-               font:13px ui-monospace,Consolas,monospace">
+      <input id="rawCmd" class="input-box" placeholder="命令 010F" spellcheck="false" style="flex:1;min-width:88px">
+      <input id="rawPl" class="input-box" placeholder="载荷（可空）" spellcheck="false" style="flex:1;min-width:88px">
       <button id="btnRaw" style="flex:0 0 auto;padding:10px 18px">发送</button>
     </div>
-    <pre id="rawOut" style="background:#0a0c0f;border:1px solid var(--line);
+    <pre id="rawOut" style="background:rgba(8,9,18,0.78);border:1px solid rgba(179,156,255,0.16);
       border-radius:10px;padding:10px;font:11.5px ui-monospace,Consolas,monospace;
-      color:#9aa4b2;margin:0;white-space:pre-wrap;word-break:break-all">--</pre>
+      color:#b5b0d1;margin:0;white-space:pre-wrap;word-break:break-all">--</pre>
   </div>
 
-  <div class="card" style="border-color:#4a3d20">
-    <h2 style="color:var(--warn)">★ 用欢律反查真实档位（最可靠）</h2>
+  <div class="card warn-card">
+    <h2>★ 用欢律反查真实档位（最可靠）</h2>
     <div class="hint">
       页面和欢律不能同时连，但<b>设置存在耳机里不会丢</b>。所以这样做：<br><br>
       <b>1.</b> 断开本页连接<br>
@@ -250,7 +629,6 @@ var BLE = {
     catch(e){
       logLine("er", "拿不到服务 " + SVC);
       logLine("er", "→ 这个设备没有暴露 079A 的 GATT 服务");
-      var names = (server.device && server.device.name) || "";
       setSt("无 GATT 服务", "");
       throw new Error("设备没有 079A GATT 服务。可能只支持 RFCOMM，或需要先断开手机连接。");
     }
@@ -334,8 +712,8 @@ var BLE = {
       if (bad) break;
 
       var total = j + len;
-      if (total > buf.length) break;          // 帧还没收全，等下一段
-      if (len < 5){ i = total; continue; }    // 畸形帧，跳过
+      if (total > buf.length) break;
+      if (len < 5){ i = total; continue; }
 
       var inner = buf.subarray(j + 2, total);
       if (inner.length >= 5){
@@ -361,20 +739,16 @@ var BLE = {
     var w = this.pending[key];
     if (w){ delete this.pending[key]; clearTimeout(w.t); w.ok(pl); return; }
 
-    // ---- 推送 ----
-    // 0204 event 03：降噪变化（在耳机上捏出来的也算）
     if (cmd === 0x0204 && pl.length >= 4 && pl[0] === 0x03 && pl[1] === 0x01){
       var bm = 0;
       for (var q = 3; q < pl.length; q++) bm |= pl[q] << ((q - 3) * 8);
       markNoise(bm);
       return;
     }
-    // 0204 event 01：电量推送
     if (cmd === 0x0204 && pl.length >= 3 && pl[0] === 0x01){
       paintBatt(pl.subarray(1));
       return;
     }
-    // 0504：EQ 变化推送 —— 这是"真的切了"的唯一可靠证据
     if (cmd === 0x0504 && pl.length >= 2){
       if (window.__probe && window.__probe.active) window.__probe.pushes.push(pl[1]);
       markEq(pl[1]);
@@ -389,7 +763,6 @@ var BLE = {
     var frame = encodeFrame(cmd, seq, payload);
     logLine("tx", "→ " + cmd.toString(16).padStart(4,"0") + " s" + String(seq).padStart(2,"0")
                  + (payload.length ? "  " + hex(payload) : ""));
-    // 记录最长帧：超过 20 字节就可能被默认 MTU(23) 截断，这是静默失败的常见原因
     if (frame.length > (this.maxFrame || 0)){
       this.maxFrame = frame.length;
       $("stMtu").textContent = frame.length + " 字节"
@@ -399,8 +772,6 @@ var BLE = {
     return seq;
   },
 
-  // 写操作：发出去并等 0x84xx 回包，返回状态字节。
-  // 状态 0x00 = 接受；非 0 说明耳机拒绝了（0x0E = 没戴在耳朵上）。
   write: function(cmd, payload, ms){
     var self = this;
     ms = ms || 2000;
@@ -441,9 +812,6 @@ var BLE = {
 var NOISE_NAME = { 0x01:"关闭", 0x02:"降噪", 0x04:"通透", 0x08:"关闭", 0x10:"深度降噪",
                    0x20:"中度降噪", 0x40:"轻度降噪", 0x80:"智能降噪", 0x100:"通透",
                    0x200:"通透(人声增强)", 0x800:"自适应" };
-// Buds Pro 2 的 0406 预设 id —— 实测确认，不是猜的。
-// 方法：用欢律逐个切档，退出后再连本页读 010F，取耳机自己承认的值。
-// 这套映射与 MODELS.md 的 modeType(11-14) 完全不同，后者是厂商 App 内部枚举。
 var EQ_NAME = {
   0: "均衡",      1: "深海低音",  2: "纯净人声",
   3: "明快清亮",  4: "档位 4",    5: "档位 5",
@@ -474,25 +842,21 @@ function markEq(v){
   }
 }
 
-// 动态渲染 EQ 按钮
 function renderEq(){
   var box = $("segEq");
   box.innerHTML = "";
   EQ_PRESETS.forEach(function(p){
     var b = document.createElement("button");
     b.dataset.e = p.id;
-    b.innerHTML = p.name + '<br><span style="font-size:10px;opacity:.55">' + p.sub + "</span>";
+    b.innerHTML = p.name + '<br><span style="font-size:10px;opacity:.62">' + p.sub + "</span>";
     b.onclick = function(){ doEq(p.id); };
     box.appendChild(b);
   });
 }
 
-// 读当前降噪 / EQ 真实状态
 async function readNoise(){
   try {
     var pl = await BLE.req(CMD.NOISE_Q, new Uint8Array([0x01,0x01]), 1500);
-    // 回包：[status, echo1, echo2, bitmap...]
-    // 回包 [status, 01, 01, bitmap(n 字节 LE)]，按小端拼完整位图
     if (pl.length >= 4){
       var v = 0;
       for (var k = 3; k < pl.length; k++) v |= pl[k] << ((k - 3) * 8);
@@ -627,7 +991,7 @@ document.querySelectorAll("#segNoise button").forEach(function(b){
       var r = await BLE.write(CMD.NOISE_W, new Uint8Array([0x01,0x01,v]));
       logLine("sy", "降噪写回包 status=0x" + r.status.toString(16));
       if (r.status === 0x00){
-        setTimeout(readNoise, 400);   // 回读真实状态，不做乐观更新
+        setTimeout(readNoise, 400);
       } else if (r.status === 0x0E){
         say("耳机拒绝了：没戴在耳朵上。戴上再试。", "warn", 6000);
       } else {
@@ -637,7 +1001,6 @@ document.querySelectorAll("#segNoise button").forEach(function(b){
   });
 });
 
-// 写 EQ 档位：发 0406 + 回读 010F 验证
 async function doEq(id, quiet){
   if (!BLE.connected) return say("先连接。", "warn", 2500);
   logLine("sy", "── EQ 写入 id=" + id + " ──");
@@ -654,7 +1017,6 @@ async function doEq(id, quiet){
       if (!quiet) say("耳机拒绝了：没戴在耳朵上。", "warn", 6000);
       return { ok:false, status:r.status };
     }
-    // 接受 ≠ 生效，回读确认
     await new Promise(function(res){ setTimeout(res, 450); });
     var eq = await readEq();
     var now = eq && eq.length >= 2 ? eq[1] : -1;
@@ -676,7 +1038,6 @@ async function doEq(id, quiet){
   }
 }
 
-// 探测：遍历 id，找出耳机真正接受且回读一致的档位
 async function probeEq(){
   if (!BLE.connected) return say("先连接。", "warn", 2500);
   if (!confirm("逐个试探 id 0-30，约 60 秒，声音会不断变化。\n"
@@ -730,7 +1091,7 @@ function renderProbe(rows){
   rows.forEach(function(r){
     if (r.status === -1 && r.readback === null && !r.pushed.length) return;
     var isReal = r.pushed.length > 0;
-    var bg = isReal ? "background:#0f2419" : (r.status === 0 ? "" : "opacity:.4");
+    var bg = isReal ? "background:rgba(15,43,32,0.85)" : (r.status === 0 ? "" : "opacity:.4");
     html += '<tr style="' + bg + ';border-top:1px solid var(--line)">'
       + '<td style="padding:4px 6px">' + r.id + '</td>'
       + '<td>' + (r.status === 0 ? "0x00" : r.status === -1 ? "超时" : "0x" + r.status.toString(16)) + '</td>'
@@ -792,13 +1153,11 @@ $("btnEqRead").addEventListener("click", async function(){
 
 renderEq();
 
-// 每 8 秒回读一次降噪状态，用户在耳机上捏出来的变化也能跟上
 setInterval(function(){
   if (BLE.connected) readNoise();
 }, 8000);
 
-// 版本号：每次改动手动递增，页面上一眼能看出加载的是哪版
-var BUILD = "b10";
+var BUILD = "b11";
 
 (function selfCheck(){
   var problems = [];
@@ -810,7 +1169,7 @@ var BUILD = "b10";
   $("ver").textContent = "ver " + BUILD;
   if (problems.length){
     $("ver").style.color = "var(--err)";
-    $("ver").style.borderColor = "#4a2027";
+    $("ver").style.borderColor = "rgba(255,107,129,0.45)";
     say("加载的是旧版页面（" + problems.join("、") + "）。"
       + "请强制刷新：手机 Chrome 点地址栏刷新按钮长按→硬性重新加载，"
       + "或关掉标签页重开。", "err", 0);
@@ -821,7 +1180,6 @@ var BUILD = "b10";
 
 (function init(){
   if (typeof BLE.write !== "function"){
-    // 旧缓存，不再初始化，免得按钮点了报奇怪的错
     $("btnName").disabled = true;
     $("btnAll").disabled = true;
     return;
@@ -836,6 +1194,96 @@ var BUILD = "b10";
   } else {
     say("断电重启耳机，或先关掉手机蓝牙，再点「按名称连接」。", "warn", 0);
   }
+})();
+
+/* ---------- 古见同学 UI 氛围增强（不介入任何协议栈） ---------- */
+(function initKomiUI(){
+  var peekBtn = $("btnPeek");
+  if (peekBtn){
+    peekBtn.addEventListener("click", function(){
+      var on = document.body.classList.toggle("peek");
+      peekBtn.textContent = on ? "🎛 返回控制台" : "✨ 壁纸透视";
+    });
+  }
+
+  var linesIdle = [
+    "「……那个，要连上 Buds Pro 2 一起听歌吗？」",
+    "「（……把耳机放进盒子里重连一下，应该就可以了……大概）」",
+    "「（悄悄掏出交流笔记本：请先断开手机蓝牙再连接哦）」"
+  ];
+  var lineIdx = 0;
+  var avatarBtn = $("komiAvatarBtn");
+  if (avatarBtn){
+    avatarBtn.addEventListener("click", function(){
+      if (!BLE.connected){
+        lineIdx = (lineIdx + 1) % linesIdle.length;
+        $("komiSpeech").textContent = linesIdle[lineIdx];
+      } else {
+        $("komiSpeech").textContent = "「……♪（古见同学正戴着耳机轻点着节拍）」";
+      }
+    });
+  }
+
+  function syncBattBars(){
+    [["bL","barL"],["bR","barR"],["bC","barC"]].forEach(function(pair){
+      var v = parseInt($(pair[0]).textContent, 10);
+      var bar = $(pair[1]);
+      if (!bar) return;
+      if (isNaN(v)){ bar.style.width = "0%"; return; }
+      var pct = Math.max(0, Math.min(100, v));
+      bar.style.width = pct + "%";
+      bar.style.background = pct <= 15
+        ? "var(--err)"
+        : pct <= 30
+          ? "var(--warn)"
+          : "linear-gradient(90deg, var(--acc), var(--ok))";
+    });
+  }
+
+  function syncKomiState(){
+    var st = $("status").textContent;
+    var nz = $("stNoise").textContent;
+    var eq = $("stEq").textContent;
+    var mood = $("komiMoodTag");
+    var speech = $("komiSpeech");
+    if (!mood || !speech) return;
+
+    if (st.indexOf("已连接") >= 0){
+      if (nz.indexOf("降噪") >= 0){
+        mood.textContent = "静谧降噪中";
+        speech.textContent = "「嘘……周围的喧嚣都被隔绝了呢。（" + eq.split(" ")[0] + "）」";
+      } else if (nz.indexOf("通透") >= 0){
+        mood.textContent = "通透倾听中";
+        speech.textContent = "「……现在能听清外面的雨声和大家的说话声了。」";
+      } else if (nz.indexOf("关闭") >= 0){
+        mood.textContent = "自然聆听";
+        speech.textContent = "「……已连接，正在用「" + eq.split(" ")[0] + "」安静听歌 ♪」";
+      } else {
+        mood.textContent = "已连接 ♪";
+        speech.textContent = "「……连上了！（稍微松了口气）」";
+      }
+    } else if (st.indexOf("握手") >= 0 || st.indexOf("连接") >= 0){
+      mood.textContent = "握手中…";
+      speech.textContent = "「……正在努力和耳机打招呼（有点紧张）……」";
+    } else if (st.indexOf("失败") >= 0 || st.indexOf("无") >= 0){
+      mood.textContent = "小失落";
+      speech.textContent = "「……呜，好像没有连上。先关掉手机蓝牙再试试？」";
+    } else if (st.indexOf("断开") >= 0){
+      mood.textContent = "已断开";
+      speech.textContent = "「……耳机休息了，下次再一起听吧。」";
+    } else {
+      mood.textContent = "待机中";
+    }
+  }
+
+  var obs = new MutationObserver(function(){
+    syncBattBars();
+    syncKomiState();
+  });
+  ["status","stNoise","stEq","bL","bR","bC"].forEach(function(id){
+    var el = $(id);
+    if (el) obs.observe(el, { childList:true, characterData:true, subtree:true });
+  });
 })();
 </script>
 </body>
