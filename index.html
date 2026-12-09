@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buds Pro 2 控制台</title>
+<style>
+  :root{
+    --bg:#0b0d10; --panel:#14171c; --panel2:#1b1f26; --line:#262b33;
+    --txt:#e8ecf2; --dim:#87909e; --acc:#4c8dff; --ok:#31c48d;
+    --warn:#f5a524; --err:#f14d5a;
+    --radius:14px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{
+    margin:0; background:radial-gradient(1200px 600px at 50% -20%,#182233 0%,var(--bg) 60%);
+    color:var(--txt); font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    min-height:100vh; padding:22px 16px 60px;
+  }
+  .wrap{max-width:920px;margin:0 auto}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+  h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.3px}
+  .tag{font-size:11px;padding:2px 8px;border-radius:99px;background:#1d2430;color:var(--dim);border:1px solid var(--line)}
+  .dot{width:8px;height:8px;border-radius:99px;background:#4a5361;display:inline-block;margin-right:6px;transition:.25s}
+  .dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+  .dot.busy{background:var(--warn);animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.35}}
+
+  button{
+    font:inherit;color:var(--txt);background:var(--panel2);border:1px solid var(--line);
+    padding:9px 16px;border-radius:10px;cursor:pointer;transition:.16s;white-space:nowrap;
+  }
+  button:hover:not(:disabled){background:#232935;border-color:#39414e}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button.primary{background:linear-gradient(180deg,#4c8dff,#3a6fd8);border-color:#3a6fd8;font-weight:600}
+  button.primary:hover:not(:disabled){background:linear-gradient(180deg,#5d99ff,#3a6fd8)}
+  button.danger{color:#ff8b95;border-color:#4a2027}
+  button.danger:hover:not(:disabled){background:#2a161a}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:14px}
+  .card h2{font-size:13px;margin:0 0 14px;color:var(--dim);font-weight:600;letter-spacing:.6px;text-transform:uppercase}
+
+  .batt{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .batt .item{background:var(--panel2);border-radius:11px;padding:14px 12px;text-align:center}
+  .batt .lbl{font-size:11px;color:var(--dim);margin-bottom:8px}
+  .batt .val{font-size:26px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.1}
+  .batt .val small{font-size:13px;color:var(--dim);font-weight:400}
+  .batt .bar{height:4px;border-radius:99px;background:#2a3038;margin-top:9px;overflow:hidden}
+  .batt .bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+  .batt .chg{font-size:10px;color:var(--ok);height:14px;margin-top:4px}
+
+  .seg{display:flex;gap:8px;flex-wrap:wrap}
+  .seg button{flex:1;min-width:96px;padding:12px 8px;text-align:center}
+  .seg button.active{background:#1f3a68;border-color:var(--acc);color:#cfe0ff;font-weight:600}
+
+  .row{display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:none}
+  .row .k{color:var(--dim);font-size:13px}
+  .row .v{font-variant-numeric:tabular-nums}
+
+  .sw{position:relative;width:46px;height:26px;border-radius:99px;background:#2a3038;cursor:pointer;transition:.2s;border:none;padding:0;flex:none}
+  .sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:99px;background:#6b7482;transition:.2s}
+  .sw.on{background:#1f3a68}
+  .sw.on::after{left:23px;background:var(--acc)}
+
+  pre.log{
+    background:#0a0c0f;border:1px solid var(--line);border-radius:11px;padding:12px;
+    height:220px;overflow:auto;font:11.5px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;
+    margin:0;color:#9aa4b2;white-space:pre-wrap;word-break:break-all;
+  }
+  pre.log .tx{color:#7cc4ff}
+  pre.log .rx{color:#8fe0b5}
+  pre.log .er{color:#ff8b95}
+  pre.log .sy{color:#c8a2ff}
+
+  .hint{font-size:12.5px;color:var(--dim);line-height:1.75}
+  .hint b{color:var(--txt);font-weight:600}
+  .hint code{background:#1b1f26;padding:1px 6px;border-radius:5px;font-size:11.5px;color:#9dc0ff}
+
+  .cmdbar{display:flex;gap:8px}
+  .cmdbar input{
+    flex:1;background:#0a0c0f;border:1px solid var(--line);color:var(--txt);
+    padding:9px 12px;border-radius:9px;font:12.5px ui-monospace,Consolas,monospace;outline:none;min-width:0;
+  }
+  .cmdbar input:focus{border-color:var(--acc)}
+
+  .banner{padding:11px 14px;border-radius:11px;font-size:13px;margin-bottom:14px;display:none;line-height:1.6}
+  .banner.show{display:block}
+  .banner.err{background:#2a161a;border:1px solid #4a2027;color:#ffb3ba}
+  .banner.warn{background:#2a2314;border:1px solid #4a3d20;color:#ffd18b}
+  .banner.ok{background:#0f2419;border:1px solid #1e4433;color:#8fe0b5}
+
+  details summary{cursor:pointer;color:var(--dim);font-size:13px;user-select:none;padding:2px 0}
+  details[open] summary{margin-bottom:12px}
+  .muted{color:var(--dim);font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1><span class="dot" id="dot"></span>Buds Pro 2 控制台</h1>
+    <span class="tag" id="statusText">未连接</span>
+    <div style="margin-left:auto;display:flex;gap:8px">
+      <button id="btnConnect" class="primary">连接耳机</button>
+      <button id="btnDisconnect" class="danger" disabled>断开</button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner"></div>
+
+  <div class="card">
+    <h2>电量</h2>
+    <div class="batt">
+      <div class="item">
+        <div class="lbl">左耳</div>
+        <div class="val"><span id="battL">--</span><small>%</small></div>
+        <div class="bar"><i id="barL"></i></div>
+        <div class="chg" id="chgL"></div>
+      </div>
+      <div class="item">
+        <div class="lbl">右耳</div>
+        <div class="val"><span id="battR">--</span><small>%</small></div>
+        <div class="bar"><i id="barR"></i></div>
+        <div class="chg" id="chgR"></div>
+      </div>
+      <div class="item">
+        <div class="lbl">电池盒</div>
+        <div class="val"><span id="battC">--</span><small>%</small></div>
+        <div class="bar"><i id="barC"></i></div>
+        <div class="chg" id="chgC"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>降噪</h2>
+    <div class="seg" id="noiseSeg">
+      <button data-noise="2">深度降噪</button>
+      <button data-noise="4">通透模式</button>
+      <button data-noise="1">关闭</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>音效</h2>
+    <div class="seg" id="eqSeg">
+      <button data-eq="0">均衡</button>
+      <button data-eq="1">低音增强</button>
+      <button data-eq="2">人声清晰</button>
+      <button data-eq="3">饱满</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>设置</h2>
+    <div class="row">
+      <span class="k">游戏模式</span>
+      <button class="sw" id="swGame" disabled></button>
+    </div>
+    <div class="row">
+      <span class="k">设备型号 ID</span>
+      <span class="v" id="devProductId">--</span>
+    </div>
+    <div class="row">
+      <span class="k">固件版本</span>
+      <span class="v" id="devFirmware">--</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>原始帧</h2>
+    <pre class="log" id="log"></pre>
+    <div class="cmdbar" style="margin-top:12px">
+      <input id="rawCmd" placeholder="自定义命令，例如 0106 或 0404:010102" spellcheck="false">
+      <button id="btnRaw" disabled>发送</button>
+    </div>
+    <p class="muted" style="margin:10px 0 0">
+      格式：<code>命令号</code> 或 <code>命令号:载荷hex</code>，命令号 4 位十六进制，载荷不带空格。
+    </p>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>连不上怎么办 ── 排查清单</summary>
+      <div class="hint">
+        <p><b>1. 必须先用 Chrome / Edge</b>（Firefox 需要手动装权限扩展，Safari 完全不支持）。地址栏输入 <code>chrome://flags</code> 无必要，Web Serial 默认开启。</p>
+        <p><b>2. 耳机要在系统里配对过。</b>Windows 设置 → 蓝牙和其他设备，确认耳机在列表里。不需要创建 COM 口，Chrome 会自己走 RFCOMM。</p>
+        <p><b>3. 关掉手机上正在连着的欢律。</b>一副耳机同时只接受一个控制连接，手机 App 占着就连不上。</p>
+        <p><b>4. 点「连接耳机」后弹出的选择框里要选到耳机。</b>如果列表空着，说明系统还没建立 SDP 缓存 —— 先在 Windows 里播放几秒音乐，让音频链路起来，再试。</p>
+        <p><b>5. 用 <code>chrome://device-log</code> 看底层报错</b>，蓝牙相关错误会在这里显示，比 JS 异常详细得多。</p>
+        <p><b>6. 如果一直失败</b>，说明你的固件对 BLE/SDP 的暴露方式不同，改走 GATT 路径（见 README 的方案 B）。</p>
+      </div>
+    </details>
+  </div>
+
+</div>
+
+<script>
+"use strict";
+
+/* ============================================================
+   OPOv1 协议常量
+   ============================================================ */
+const OPO_SERVICE_UUID = "0000079A-D102-11E1-9B23-00025B00A5A5";
+const OPO_FALLBACK_UUID = "00001107-D102-11E1-9B23-00025B00A5A5";
+
+const CMD = {
+  CAPS:     0x0100,
+  MTU:      0x0101,
+  VENDOR:   0x0102,
+  PRODUCT:  0x0103,
+  PROTOVER: 0x0104,
+  FIRMWARE: 0x0105,
+  BATTERY:  0x0106,
+  EVENTS:   0x0200,
+  EVENT_REG_COUNT: 0x0205,
+  EVENT_REG_ONE:   0x0201,
+  COLOR:    0x010B,
+  KEYMAP:   0x0108,
+  NOISE_Q:  0x010C,
+  SWITCHES: 0x010D,
+  EQ_READ:  0x010F,
+  FIND:     0x0400,
+  KEY_WRITE:0x0401,
+  SWITCH_W: 0x0403,
+  NOISE_W:  0x0404,
+  EQ_W:     0x0406,
+};
+
+const NOISE = { OFF:1, ANC:2, TRANSPARENT:4 };
+
+/* ============================================================
+   帧编解码
+   外层: AA | LEN(varint) | control | reserved | inner...
+   内层: cmd(u16 LE) | seq(u8) | plen(u16 LE) | payload
+   ============================================================ */
+
+function encodeFrame(cmd, seq, payload) {
+  const body = new Uint8Array(5 + payload.length);
+  body[0] = cmd & 0xff;
+  body[1] = (cmd >> 8) & 0xff;
+  body[2] = seq & 0xff;
+  body[3] = payload.length & 0xff;
+  body[4] = (payload.length >> 8) & 0xff;
+  body.set(payload, 5);
+
+  const len = 2 + body.length; // control + reserved + inner
+  const lenBytes = [];
+  let v = len;
+  do { lenBytes.push(v & 0x7f); v >>>= 7; } while (v > 0);
+  // 7-bit little-endian varint，除最后一字节外都置 continuation 位
+  for (let i = 0; i < lenBytes.length - 1; i++) lenBytes[i] |= 0x80;
+
+  const out = new Uint8Array(1 + lenBytes.length + 2 + body.length);
+  let o = 0;
+  out[o++] = 0xAA;
+  for (const b of lenBytes) out[o++] = b;
+  out[o++] = 0x00; // control：不分片
+  out[o++] = 0x00; // reserved
+  out.set(body, o);
+  return out;
+}
+
+/** 从缓冲区里切出一个完整帧；返回 null 表示数据还不够 */
+function decodeFrame(buf) {
+  if (buf.length < 4) return null;
+  if (buf[0] !== 0xAA) {
+    // 丢掉无效前导字节
+    const idx = buf.indexOf(0xAA);
+    if (idx < 0) return { reset: true, consumed: buf.length };
+    return { reset: true, consumed: idx };
+  }
+  let i = 1, len = 0, shift = 0, cont = true;
+  while (cont) {
+    if (i >= buf.length) return null;
+    const b = buf[i++];
+    len |= (b & 0x7f) << shift;
+    shift += 7;
+    cont = (b & 0x80) !== 0;
+    if (shift > 21) return { reset: true, consumed: i };
+  }
+  const total = i + len;
+  if (buf.length < total) return null;
+
+  const ctrl = buf[i];
+  const fragBits = ctrl & 0x03;
+  // 未分片：control + reserved 之后就是 inner
+  // 分片：control + reserved + 一个 fragment 字节（本页面不发大包，只做防御性跳过）
+  const innerStart = i + 2 + (fragBits === 0 ? 0 : 1);
+  const inner = buf.subarray(innerStart, total);
+  if (inner.length < 5) return { reset: true, consumed: total };
+
+  const cmd = inner[0] | (inner[1] << 8);
+  const seq = inner[2];
+  const plen = inner[3] | (inner[4] << 8);
+  const payload = inner.subarray(5, 5 + plen);
+
+  return {
+    frame: { cmd, seq, payload: new Uint8Array(payload), raw: buf.subarray(0, total), fragBits },
+    consumed: total,
+  };
+}
+
+const hex = (u8) => Array.from(u8, b => b.toString(16).padStart(2, "0")).join(" ");
+const hexCompact = (u8) => Array.from(u8, b => b.toString(16).padStart(2, "0")).join("");
+
+/* ============================================================
+   OPO 连接会话
+   ============================================================ */
+
+class OpoSession extends EventTarget {
+  #port = null;
+  #reader = null;
+  #writer = null;
+  #buf = new Uint8Array(0);
+  #seq = 0;
+  #pending = new Map(); // "cmd:seq" -> {resolve, reject, timer}
+  #closing = false;
+
+  get connected() { return this.#port !== null; }
+
+  /** 必须在用户手势里同步调用（requestPort 要是第一个 await） */
+  static async pick() {
+    const opts = {
+      allowedBluetoothServiceClassIds: [OPO_SERVICE_UUID, OPO_FALLBACK_UUID],
+      filters: [
+        { bluetoothServiceClassId: OPO_SERVICE_UUID },
+        { bluetoothServiceClassId: OPO_FALLBACK_UUID },
+      ],
+    };
+    return navigator.serial.requestPort(opts);
+  }
+
+  async open(port) {
+    this.#port = port;
+    // RFCOMM 下 baudRate 无实际意义，但接口要求必填
+    await port.open({ baudRate: 115200, bufferSize: 64 * 1024 });
+    this.#reader = port.readable.getReader();
+    this.#writer = port.writable.getWriter();
+    this.#closing = false;
+    this.#loop();
+    this.dispatchEvent(new Event("open"));
+  }
+
+  async #loop() {
+    try {
+      while (!this.#closing) {
+        const { value, done } = await this.#reader.read();
+        if (done) break;
+        if (!value || !value.length) continue;
+        this.#append(value);
+      }
+    } catch (err) {
+      if (!this.#closing) this.dispatchEvent(new CustomEvent("error", { detail: err }));
+    } finally {
+      this.dispatchEvent(new Event("closed"));
+    }
+  }
+
+  #append(chunk) {
+    const merged = new Uint8Array(this.#buf.length + chunk.length);
+    merged.set(this.#buf, 0);
+    merged.set(chunk, this.#buf.length);
+    this.#buf = merged;
+
+    for (;;) {
+      const r = decodeFrame(this.#buf);
+      if (!r) break;
+      if (r.reset) {
+        this.#buf = this.#buf.subarray(r.consumed);
+        continue;
+      }
+      this.#buf = this.#buf.subarray(r.consumed);
+      this.#onFrame(r.frame);
+    }
+  }
+
+  #onFrame({ cmd, seq, payload, raw }) {
+    this.dispatchEvent(new CustomEvent("frame", { detail: { dir: "rx", cmd, seq, payload, raw } }));
+
+    const masked = cmd & 0x7fff;
+    const key = masked + ":" + seq;
+    const waiter = this.#pending.get(key);
+    if (waiter) {
+      this.#pending.delete(key);
+      clearTimeout(waiter.timer);
+      waiter.resolve(payload);
+    }
+    // 异步推送（降噪被手势切换等）单独广播
+    if ((cmd & 0x8000) === 0) {
+      this.dispatchEvent(new CustomEvent("push", { detail: { cmd, seq, payload } }));
+    }
+  }
+
+  async #write(bytes) {
+    if (!this.#writer) throw new Error("连接尚未建立");
+    await this.#writer.write(bytes);
+  }
+
+  /** 发一条并等回包；返回回包 payload（首字节为状态码） */
+  request(cmd, payload = new Uint8Array(0), timeoutMs = 2500) {
+    if (!this.connected) return Promise.reject(new Error("未连接"));
+    const seq = this.#seq++ & 0xff;
+    const frame = encodeFrame(cmd, seq, payload);
+    this.dispatchEvent(new CustomEvent("frame", { detail: { dir: "tx", cmd, seq, payload, raw: frame } }));
+
+    const key = cmd + ":" + seq;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#pending.delete(key);
+        reject(new Error(`命令 ${cmd.toString(16).padStart(4,"0")} 超时`));
+      }, timeoutMs);
+      this.#pending.set(key, { resolve, reject, timer });
+      this.#write(frame).catch((e) => {
+        clearTimeout(timer);
+        this.#pending.delete(key);
+        reject(e);
+      });
+    });
+  }
+
+  /** 只发不等 */
+  async send(cmd, payload = new Uint8Array(0)) {
+    const seq = this.#seq++ & 0xff;
+    const frame = encodeFrame(cmd, seq, payload);
+    this.dispatchEvent(new CustomEvent("frame", { detail: { dir: "tx", cmd, seq, payload, raw: frame } }));
+    await this.#write(frame);
+    return seq;
+  }
+
+  async close() {
+    this.#closing = true;
+    for (const [, w] of this.#pending) { clearTimeout(w.timer); w.reject(new Error("已断开")); }
+    this.#pending.clear();
+    try { await this.#reader?.cancel(); } catch {}
+    try { this.#reader?.releaseLock(); } catch {}
+    try { this.#writer?.releaseLock(); } catch {}
+    try { await this.#port?.close(); } catch {}
+    this.#port = null; this.#reader = null; this.#writer = null;
+    this.dispatchEvent(new Event("closed"));
+  }
+}
+
+/* ============================================================
+   UI 逻辑
+   ============================================================ */
+
+const $ = (id) => document.getElementById(id);
+const dot = $("dot"), statusText = $("statusText"), banner = $("banner"), logEl = $("log");
+
+const session = new OpoSession();
+let state = { anc: null, eq: null, game: false };
+
+function setStatus(text, kind) {
+  statusText.textContent = text;
+  dot.className = "dot" + (kind === "on" ? " on" : kind === "busy" ? " busy" : "");
+}
+
+function say(msg, kind = "warn", ms = 9000) {
+  banner.className = "banner show " + kind;
+  banner.textContent = msg;
+  if (ms) setTimeout(() => { banner.className = "banner"; }, ms);
+}
+
+function clearBanner() { banner.className = "banner"; }
+
+function logLine(dir, cmd, seq, payload) {
+  const cls = dir === "tx" ? "tx" : dir === "rx" ? "rx" : dir === "er" ? "er" : "sy";
+  const arrow = dir === "tx" ? "→" : dir === "rx" ? "←" : "  ";
+  const c = typeof cmd === "number" ? cmd.toString(16).padStart(4, "0") : cmd;
+  const s = typeof seq === "number" ? "s" + String(seq).padStart(2, "0") : "  ";
+  const p = payload && payload.length ? "  " + hexCompact(payload) : "";
+  const line = document.createElement("span");
+  line.className = cls;
+  line.textContent = `${arrow} ${c} ${s}${p}\n`;
+  logEl.appendChild(line);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function logRaw(text, cls = "sy") {
+  const line = document.createElement("span");
+  line.className = cls;
+  line.textContent = text + "\n";
+  logEl.appendChild(line);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+session.addEventListener("frame", (e) => {
+  const d = e.detail;
+  logLine(d.dir, d.cmd, d.seq, d.payload);
+});
+
+session.addEventListener("closed", () => {
+  setStatus("已断开", "");
+  $("btnConnect").disabled = false;
+  $("btnDisconnect").disabled = true;
+  $("btnRaw").disabled = true;
+  $("swGame").disabled = true;
+});
+
+session.addEventListener("error", (e) => {
+  logRaw("读取流错误: " + e.detail.message, "er");
+});
+
+/* ---------- 握手 ---------- */
+
+async function handshake() {
+  const log = (m) => logRaw(m);
+
+  log("── 握手开始 ──");
+  setStatus("握手…", "busy");
+
+  // 1. 读远端能力
+  const caps = await session.request(CMD.CAPS, new Uint8Array(0));
+  log("能力回包 status=" + caps[0] + " bits=" + hexCompact(caps.subarray(1)));
+
+  // 2. vendor id
+  await session.request(CMD.VENDOR, new Uint8Array([0xff, 0xff])).catch(() => null);
+
+  // 3. 读支持的事件并注册推送
+  const ev = await session.request(CMD.EVENTS, new Uint8Array(0)).catch(() => null);
+  if (ev && ev.length >= 2) {
+    const count = ev[1];
+    const codes = Array.from(ev.subarray(2, 2 + count));
+    log("设备事件: " + (codes.length ? codes.map(c => c.toString(16)).join(" ") : "（无）"));
+    // 必须注册，否则在耳朵上捏出来的降噪切换永远不会回传给网页
+    if (codes.length) {
+      const reg = new Uint8Array(1 + codes.length);
+      reg[0] = codes.length;
+      reg.set(codes, 1);
+      await session.request(CMD.EVENT_REG_COUNT, reg).catch(() => null);
+      log("已注册推送事件（0205）");
+    }
+  }
+
+  // 4. 电量
+  await refreshBattery();
+
+  // 5. product id
+  await session.request(CMD.PRODUCT, new Uint8Array(0)).then((p) => {
+    if (p.length >= 4) {
+      const id = ((p[3] << 16) | (p[2] << 8) | p[1]).toString(16).padStart(6, "0").toUpperCase();
+      $("devProductId").textContent = "0x" + id;
+      log("型号 id = 0x" + id + (id === "062014" ? "  ← Buds Pro 2 ✓" : ""));
+    }
+  }).catch(() => null);
+
+  // 6. MTU 交换
+  await session.request(CMD.MTU, new Uint8Array([0x00, 0x02])).catch(() => null);
+
+  // 7. 读当前降噪 / EQ 状态
+  await readNoise();
+  await readSwitches();
+
+  log("── 握手完成 ──");
+  setStatus("已连接", "on");
+}
+
+/* ---------- 各项读写 ---------- */
+
+function parseBattery(payload) {
+  // [status, count, (devType, level) * count]
+  const out = { L: null, R: null, C: null, charging: { L: false, R: false, C: false } };
+  if (payload.length < 2) return out;
+  const count = payload[1];
+  for (let i = 0; i < count; i++) {
+    const off = 2 + i * 2;
+    if (off + 1 >= payload.length) break;
+    const type = payload[off];
+    const raw = payload[off + 1];
+    const level = raw & 0x7f;
+    const charging = (raw & 0x80) !== 0;
+    if (type === 1) { out.L = level; out.charging.L = charging; }
+    else if (type === 2) { out.R = level; out.charging.R = charging; }
+    else if (type === 3) { out.C = level; out.charging.C = charging; }
+  }
+  return out;
+}
+
+function paintBattery(b) {
+  const paint = (key, val, chgEl, barEl) => {
+    const v = b[key];
+    $(val).textContent = v === null ? "--" : v;
+    barEl.style.width = (v === null ? 0 : v) + "%";
+    barEl.style.background = v === null ? "#2a3038" : v <= 15 ? "var(--err)" : v <= 30 ? "var(--warn)" : "var(--ok)";
+    chgEl.textContent = b.charging[key[0] === "L" ? "L" : key[0] === "R" ? "R" : "C"] ? "充电中" : "";
+  };
+  paint("L", "battL", $("chgL"), $("barL"));
+  paint("R", "battR", $("chgR"), $("barR"));
+  paint("C", "battC", $("chgC"), $("barC"));
+}
+
+async function refreshBattery() {
+  try {
+    const p = await session.request(CMD.BATTERY, new Uint8Array(0));
+    paintBattery(parseBattery(p));
+  } catch (e) { /* 静默 */ }
+}
+
+async function readNoise() {
+  try {
+    const p = await session.request(CMD.NOISE_Q, new Uint8Array([0x01, 0x01]), 1500);
+    // [status, action, type, bitmap]
+    if (p.length >= 4) applyNoiseUI(p[3]);
+  } catch { /* 部分固件不回 */ }
+}
+
+function applyNoiseUI(bitmap) {
+  state.anc = bitmap;
+  document.querySelectorAll("#noiseSeg button").forEach((b) => {
+    b.classList.toggle("active", Number(b.dataset.noise) === bitmap);
+  });
+}
+
+async function setNoise(mode) {
+  // payload: action(01=写) type(01) bitmap
+  await session.send(CMD.NOISE_W, new Uint8Array([0x01, 0x01, mode]));
+  applyNoiseUI(mode);
+  setTimeout(readNoise, 400);
+}
+
+async function readSwitches() {
+  try {
+    // 查询一组常用开关：游戏模式 0x06、佩戴检测 0x04、多点 0x0b
+    const ids = [0x0a, 0x05, 0x04, 0x0b, 0x0c, 0x0f, 0x11, 0x18, 0x06, 0x1d, 0x1c];
+    const p = new Uint8Array([ids.length, ...ids]);
+    const r = await session.request(CMD.SWITCHES, p, 1500);
+    // [status, count, (id, value) * count]
+    if (r.length >= 2) {
+      const count = r[1];
+      for (let i = 0; i < count; i++) {
+        const off = 2 + i * 2;
+        if (off + 1 >= r.length) break;
+        if (r[off] === 0x06) applyGameUI(r[off + 1] === 1);
+      }
+    }
+  } catch { /* 忽略 */ }
+}
+
+function applyGameUI(on) {
+  state.game = on;
+  $("swGame").classList.toggle("on", on);
+}
+
+async function setGame(on) {
+  await session.send(CMD.SWITCH_W, new Uint8Array([0x06, on ? 0x01 : 0x00]));
+  applyGameUI(on);
+  setTimeout(readSwitches, 400);
+}
+
+async function setEq(v) {
+  await session.send(CMD.EQ_W, new Uint8Array([v]));
+  document.querySelectorAll("#eqSeg button").forEach((b) => {
+    b.classList.toggle("active", Number(b.dataset.eq) === v);
+  });
+  setTimeout(() => session.request(CMD.EQ_READ, new Uint8Array(0), 1200).catch(() => {}), 350);
+}
+
+/* ---------- 事件绑定 ---------- */
+
+$("btnConnect").addEventListener("click", async () => {
+  clearBanner();
+  if (!("serial" in navigator)) {
+    say("这个浏览器没有 Web Serial。请用桌面版 Chrome 或 Edge（117 以上版本才支持蓝牙 RFCOMM）。", "err", 0);
+    return;
+  }
+  $("btnConnect").disabled = true;
+  setStatus("选择设备…", "busy");
+  try {
+    const port = await OpoSession.pick();   // 必须是手势里的第一个 await
+    setStatus("连接中…", "busy");
+    await session.open(port);
+    $("btnDisconnect").disabled = false;
+    $("btnRaw").disabled = false;
+    $("swGame").disabled = false;
+    await handshake();
+    say("连接成功。已识别为 Buds Pro 2，现在可以直接改降噪和音效了。", "ok", 5000);
+  } catch (err) {
+    $("btnConnect").disabled = false;
+    if (err.name === "NotFoundError") {
+      setStatus("未选择设备", "");
+      clearBanner();
+      return;
+    }
+    setStatus("连接失败", "");
+    logRaw("错误: " + err.name + " — " + err.message, "er");
+    say(
+      "连接失败：" + err.message +
+      "\n常见原因：① 手机上欢律还占着控制连接；② 耳机没在 Windows 里配对；③ 系统 SDP 缓存为空，先播几秒音乐再试。",
+      "err", 0
+    );
+  }
+});
+
+$("btnDisconnect").addEventListener("click", async () => {
+  await session.close();
+  clearBanner();
+  setStatus("未连接", "");
+});
+
+document.querySelectorAll("#noiseSeg button").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    if (!session.connected) return say("先连接耳机。", "warn", 3000);
+    btn.disabled = true;
+    try { await setNoise(Number(btn.dataset.noise)); }
+    catch (e) { say("发送失败：" + e.message, "err", 4000); }
+    finally { btn.disabled = false; }
+  });
+});
+
+document.querySelectorAll("#eqSeg button").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    if (!session.connected) return say("先连接耳机。", "warn", 3000);
+    btn.disabled = true;
+    try { await setEq(Number(btn.dataset.eq)); }
+    catch (e) { say("发送失败：" + e.message, "err", 4000); }
+    finally { btn.disabled = false; }
+  });
+});
+
+$("swGame").addEventListener("click", async () => {
+  if (!session.connected) return say("先连接耳机。", "warn", 3000);
+  try { await setGame(!state.game); }
+  catch (e) { say("发送失败：" + e.message, "err", 4000); }
+});
+
+$("btnRaw").addEventListener("click", async () => {
+  const raw = $("rawCmd").value.trim();
+  if (!raw) return;
+  const [cmdPart, payloadPart = ""] = raw.split(":");
+  const cmdNum = parseInt(cmdPart.replace(/^0x/i, ""), 16);
+  if (Number.isNaN(cmdNum)) return say("命令号不是合法十六进制。", "err", 4000);
+  const clean = payloadPart.replace(/[^0-9a-fA-F]/g, "");
+  if (clean.length % 2 !== 0) return say("载荷需要偶数个十六进制字符。", "err", 4000);
+  const payload = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < payload.length; i++) payload[i] = parseInt(clean.substr(i * 2, 2), 16);
+
+  try {
+    const r = await session.request(cmdNum, payload, 3000);
+    logRaw("回包: " + hexCompact(r), "rx");
+  } catch (e) {
+    say(e.message, "err", 4000);
+  }
+});
+
+// 电量定时刷新
+setInterval(() => {
+  if (session.connected) refreshBattery();
+}, 15000);
+
+// 初始提示
+(() => {
+  if (!("serial" in navigator)) {
+    say("当前浏览器不支持 Web Serial。请用桌面版 Chrome / Edge 打开本页面。", "err", 0);
+    $("btnConnect").disabled = true;
+  } else if (!window.isSecureContext) {
+    say("必须使用 https 或 localhost 打开，file:// 不行。", "err", 0);
+  }
+})();
+</script>
+</body>
+</html>

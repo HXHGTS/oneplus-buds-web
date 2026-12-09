@@ -1,0 +1,16 @@
+# 抓包与调试产物（可能含本机蓝牙地址，不入库）
+*.btsnoop
+*.log
+*.pcap
+*.pcapng
+*.jsonl
+
+# 编辑器
+.vscode/
+.idea/
+*~
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
