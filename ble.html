@@ -123,6 +123,37 @@
   </div>
 
   <div class="card">
+    <h2>原始命令</h2>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+      <input id="rawCmd" placeholder="命令 010F" spellcheck="false"
+        style="flex:1;min-width:88px;background:#0a0c0f;border:1px solid var(--line);
+               color:var(--txt);padding:10px;border-radius:9px;
+               font:13px ui-monospace,Consolas,monospace">
+      <input id="rawPl" placeholder="载荷（可空）" spellcheck="false"
+        style="flex:1;min-width:88px;background:#0a0c0f;border:1px solid var(--line);
+               color:var(--txt);padding:10px;border-radius:9px;
+               font:13px ui-monospace,Consolas,monospace">
+      <button id="btnRaw" style="flex:0 0 auto;padding:10px 18px">发送</button>
+    </div>
+    <pre id="rawOut" style="background:#0a0c0f;border:1px solid var(--line);
+      border-radius:10px;padding:10px;font:11.5px ui-monospace,Consolas,monospace;
+      color:#9aa4b2;margin:0;white-space:pre-wrap;word-break:break-all">--</pre>
+  </div>
+
+  <div class="card" style="border-color:#4a3d20">
+    <h2 style="color:var(--warn)">★ 用欢律反查真实档位（最可靠）</h2>
+    <div class="hint">
+      页面和欢律不能同时连，但<b>设置存在耳机里不会丢</b>。所以这样做：<br><br>
+      <b>1.</b> 断开本页连接<br>
+      <b>2.</b> 打开欢律，把音效切到「低音」，然后彻底退出欢律<br>
+      <b>3.</b> 回到本页重新连接，看「当前状态 → 音效」显示什么 id<br>
+      <b>4.</b> 记下来，再重复：均衡、动态、人声、Hans Zimmer<br><br>
+      五个档各做一次，就能得到<b>耳机自己承认的 id 映射</b>，
+      比任何文档和探测都准。把五次结果发给我。
+    </div>
+  </div>
+
+  <div class="card">
     <h2>原始帧</h2>
     <pre class="log" id="log"></pre>
   </div>
@@ -470,10 +501,13 @@ async function readNoise(){
 async function readEq(){
   try {
     var pl = await BLE.req(0x010F, null, 1500);
-    // 回包：[status, id]
+    logLine("sy", "010F 完整回包 " + hex(pl));
     if (pl.length >= 2) markEq(pl[1]);
     return pl;
-  } catch(e){ return null; }
+  } catch(e){
+    logLine("er", "010F 无回包");
+    return null;
+  }
 }
 
 function paintBatt(pl){
@@ -521,7 +555,13 @@ async function handshake(){
     var p = await BLE.req(CMD.PRODUCT, null, 2000);
     if (p.length >= 4){
       var id = ((p[3]<<16)|(p[2]<<8)|p[1]).toString(16).padStart(6,"0").toUpperCase();
-      $("iPid").textContent = "0x" + id + (id === "062014" ? "  ✓ Buds Pro 2" : "");
+      var known = { "062014":"Buds Pro 2", "063414":"Buds Pro 2R", "063014":"Buds Pro 2 轻享版" };
+      $("iPid").textContent = "0x" + id + (known[id] ? "  ✓ " + known[id] : "  ⚠ 未知型号");
+      if (id !== "062014"){
+        $("iPid").style.color = "var(--warn)";
+        logLine("er", "产品 ID 是 0x" + id + "，不是 062014。"
+          + "型号不同，EQ 的 id 映射也不同，之前的探测结果要按这个型号重判。");
+      }
       logLine("sy", "型号 0x" + id);
     }
   } catch(e){}
@@ -715,6 +755,29 @@ function renderProbe(rows){
   }
 }
 
+$("btnRaw").addEventListener("click", async function(){
+  if (!BLE.connected) return say("先连接。", "warn", 2500);
+  var c = $("rawCmd").value.trim().replace(/^0x/i, "");
+  var ph = $("rawPl").value.trim().replace(/[^0-9a-fA-F]/g, "");
+  if (!c) return say("填个命令号。", "warn", 3000);
+  var cmd = parseInt(c, 16);
+  if (isNaN(cmd)) return say("命令号不是合法十六进制。", "err", 4000);
+  if (ph.length % 2) return say("载荷需要偶数个十六进制字符。", "err", 4000);
+  var arr = new Uint8Array(ph.length / 2);
+  for (var i = 0; i < arr.length; i++) arr[i] = parseInt(ph.substr(i*2, 2), 16);
+  $("rawOut").textContent = "发送 " + cmd.toString(16).padStart(4,"0")
+    + (arr.length ? "  载荷 " + hex(arr) : "") + " …";
+  try {
+    var pl = await BLE.req(cmd, arr, 2500);
+    $("rawOut").textContent = "回包 " + cmd.toString(16).padStart(4,"0")
+      + "（含状态位）\n  状态 0x" + (pl.length ? pl[0].toString(16) : "?")
+      + "\n  完整 " + hex(pl);
+  } catch(e){
+    $("rawOut").textContent = "无回包：" + e.message
+      + "\n（超时 = 耳机不认这个命令号）";
+  }
+});
+
 $("btnProbe").addEventListener("click", probeEq);
 $("btnEqRead").addEventListener("click", async function(){
   if (!BLE.connected) return say("先连接。", "warn", 2500);
@@ -731,7 +794,7 @@ setInterval(function(){
 }, 8000);
 
 // 版本号：每次改动手动递增，页面上一眼能看出加载的是哪版
-var BUILD = "b8";
+var BUILD = "b9";
 
 (function selfCheck(){
   var problems = [];
