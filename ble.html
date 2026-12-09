@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Buds Pro 2（BLE 通道）</title>
+<style>
+  :root{--bg:#0b0d10;--panel:#14171c;--panel2:#1b1f26;--line:#262b33;--txt:#e8ecf2;
+        --dim:#87909e;--acc:#4c8dff;--ok:#31c48d;--warn:#f5a524;--err:#f14d5a}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:radial-gradient(1200px 600px at 50% -20%,#182233 0%,var(--bg) 60%);
+       color:var(--txt);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+       min-height:100vh;padding:20px 14px 56px}
+  .wrap{max-width:640px;margin:0 auto}
+  header{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+  h1{font-size:17px;margin:0;font-weight:650}
+  .dot{width:8px;height:8px;border-radius:99px;background:#4a5361;transition:.3s}
+  .dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+  .dot.busy{background:var(--warn);animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.3}}
+  .tag{font-size:11px;padding:2px 9px;border-radius:99px;background:#1d2430;color:var(--dim);border:1px solid var(--line)}
+  button{font:inherit;color:var(--txt);background:var(--panel2);border:1px solid var(--line);
+         padding:11px 16px;border-radius:10px;cursor:pointer;transition:.16s}
+  button:disabled{opacity:.4}
+  button.primary{background:linear-gradient(180deg,#4c8dff,#3a6fd8);border-color:#3a6fd8;font-weight:600}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+  .card h2{font-size:12px;margin:0 0 12px;color:var(--dim);letter-spacing:.6px;text-transform:uppercase;font-weight:600}
+  .batt{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .batt .item{background:var(--panel2);border-radius:11px;padding:13px 8px;text-align:center}
+  .batt .lbl{font-size:11px;color:var(--dim);margin-bottom:6px}
+  .batt .val{font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}
+  .batt .val small{font-size:12px;color:var(--dim);font-weight:400}
+  .seg{display:flex;gap:8px;flex-wrap:wrap}
+  .seg button{flex:1;min-width:88px;padding:12px 8px;text-align:center}
+  .seg button.active{background:#1f3a68;border-color:var(--acc);color:#cfe0ff;font-weight:600}
+  .row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:none}
+  .row .k{color:var(--dim);font-size:13px}
+  pre.log{background:#0a0c0f;border:1px solid var(--line);border-radius:11px;padding:11px;
+          height:200px;overflow:auto;font:11.5px/1.62 ui-monospace,Consolas,monospace;
+          margin:0;color:#9aa4b2;white-space:pre-wrap;word-break:break-all}
+  pre.log .tx{color:#7cc4ff} pre.log .rx{color:#8fe0b5}
+  pre.log .er{color:#ff8b95} pre.log .sy{color:#c8a2ff}
+  .banner{padding:12px 14px;border-radius:12px;font-size:13px;margin-bottom:12px;display:none;line-height:1.7}
+  .banner.show{display:block}
+  .banner.ok{background:#0f2419;border:1px solid #1e4433;color:#a5ebc4}
+  .banner.warn{background:#2a2314;border:1px solid #4a3d20;color:#ffd18b}
+  .banner.err{background:#2a161a;border:1px solid #4a2027;color:#ffb3ba}
+  .hint{font-size:12.5px;color:var(--dim);line-height:1.8}
+  .hint code{background:#1b1f26;padding:1px 6px;border-radius:5px;font-size:11.5px;color:#9dc0ff}
+  @media(max-width:560px){
+    body{padding:16px 12px 48px}
+    .btns{margin-left:0;width:100%}
+    .btns button{flex:1}
+    .seg button{min-width:calc(50% - 4px)}
+    .batt .val{font-size:20px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="dot" id="dot"></span>BLE 通道</h1>
+    <span class="tag" id="status">未连接</span>
+    <div class="btns">
+      <button class="primary" id="btnName">按名称连接</button>
+      <button id="btnAll">显示全部</button>
+      <button id="btnDisc" disabled>断开</button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner"></div>
+
+  <div class="card">
+    <h2>电量</h2>
+    <div class="batt">
+      <div class="item"><div class="lbl">左耳</div><div class="val"><span id="bL">--</span><small>%</small></div></div>
+      <div class="item"><div class="lbl">右耳</div><div class="val"><span id="bR">--</span><small>%</small></div></div>
+      <div class="item"><div class="lbl">电池盒</div><div class="val"><span id="bC">--</span><small>%</small></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>降噪</h2>
+    <div class="seg" id="segNoise">
+      <button data-n="2">降噪</button>
+      <button data-n="4">通透</button>
+      <button data-n="1">关闭</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>音效</h2>
+    <div class="seg" id="segEq">
+      <button data-e="0">均衡</button>
+      <button data-e="1">低音</button>
+      <button data-e="2">人声</button>
+      <button data-e="3">饱满</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>信息</h2>
+    <div class="row"><span class="k">设备</span><span id="iName">--</span></div>
+    <div class="row"><span class="k">型号 ID</span><span id="iPid">--</span></div>
+    <div class="row"><span class="k">已发现服务</span><span id="iSvc">--</span></div>
+  </div>
+
+  <div class="card">
+    <h2>原始帧</h2>
+    <pre class="log" id="log"></pre>
+  </div>
+
+  <div class="card">
+    <h2>说明</h2>
+    <div class="hint">
+      这条通道走 <b>BLE GATT</b>，和手机版最大的区别：不碰 RFCOMM，不存在端口打开挂死的问题。
+      macOS、Windows 上那三个跑通的开源项目全走这条。<br><br>
+      GATT 服务 <code>0000079a-…</code>，写 <code>0100079a-…</code>，通知 <code>0200079a-…</code>。<br><br>
+      耳机连着手机会被占用，<b>先断开手机的蓝牙，或直接关掉手机的蓝牙</b>再连。
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+var SVC = "0000079a-d102-11e1-9b23-00025b00a5a5";
+var CH_W = "0100079a-d102-11e1-9b23-00025b00a5a5";
+var CH_N = "0200079a-d102-11e1-9b23-00025b00a5a5";
+var SVC_FE = "fe2c1234-8366-4814-8eb0-01de32100bea";
+
+var CMD = { CAPS:0x0100, VENDOR:0x0102, PRODUCT:0x0103, MTU:0x0101,
+            BATTERY:0x0106, EVENTS:0x0200, EVREG:0x0205,
+            NOISE_Q:0x010C, NOISE_W:0x0404, EQ_W:0x0406, SW_Q:0x010D };
+
+var $ = function(id){ return document.getElementById(id); };
+var logEl = $("log");
+
+function say(msg, kind, ms){
+  var b = $("banner");
+  b.className = "banner show " + (kind||"warn");
+  b.textContent = msg;
+  if(ms) setTimeout(function(){ b.className="banner"; }, ms);
+}
+function setSt(t, k){
+  $("status").textContent = t;
+  $("dot").className = "dot" + (k==="on"?" on":k==="busy"?" busy":"");
+}
+function logLine(dir, text){
+  var s = document.createElement("span");
+  s.className = dir;
+  s.textContent = text + "\n";
+  logEl.appendChild(s);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+function hex(u8){ return Array.prototype.map.call(u8, function(b){ return ("0"+b.toString(16)).slice(-2); }).join(" "); }
+
+/* ---------- 帧编解码（与 RFCOMM 版完全一致） ---------- */
+function encodeFrame(cmd, seq, payload){
+  payload = payload || new Uint8Array(0);
+  var body = new Uint8Array(5 + payload.length);
+  body[0] = cmd & 0xff; body[1] = (cmd>>8)&0xff; body[2] = seq & 0xff;
+  body[3] = payload.length & 0xff; body[4] = (payload.length>>8)&0xff;
+  body.set(payload, 5);
+  var total = 2 + body.length, v = total, lenBytes = [];
+  do { lenBytes.push(v & 0x7f); v >>>= 7; } while (v > 0);
+  for (var i=0;i<lenBytes.length-1;i++) lenBytes[i] |= 0x80;
+  var out = new Uint8Array(1 + lenBytes.length + 2 + body.length), o = 0;
+  out[o++] = 0xAA;
+  for (var j=0;j<lenBytes.length;j++) out[o++] = lenBytes[j];
+  out[o++] = 0x00; out[o++] = 0x00;
+  out.set(body, o);
+  return out;
+}
+
+var BLE = {
+  dev: null, write: null, notify: [], seq: 0, pending: {}, connected: false,
+
+  connect: async function(filterMode){
+    var opts = {
+      optionalServices: [SVC, SVC_FE]
+    };
+    if (filterMode === "name"){
+      opts.filters = [{ namePrefix: "OnePlus" }, { namePrefix: "OPPO" }, { namePrefix: "Buds" }];
+    } else {
+      opts.acceptAllDevices = true;
+    }
+
+    var dev = await navigator.bluetooth.requestDevice(opts);
+    this.dev = dev;
+    $("iName").textContent = dev.name || "(无名)";
+    dev.addEventListener("gattserverdisconnected", function(){ BLE.onLost(); });
+
+    setSt("连接 GATT…", "busy");
+    logLine("sy", "── 连接 " + (dev.name||"?") + " ──");
+    var server = await dev.gatt.connect();
+
+    var svc;
+    try { svc = await server.getPrimaryService(SVC); }
+    catch(e){
+      logLine("er", "拿不到服务 " + SVC);
+      logLine("er", "→ 这个设备没有暴露 079A 的 GATT 服务");
+      var names = (server.device && server.device.name) || "";
+      setSt("无 GATT 服务", "");
+      throw new Error("设备没有 079A GATT 服务。可能只支持 RFCOMM，或需要先断开手机连接。");
+    }
+
+    // 写特征
+    try { this.write = await svc.getCharacteristic(CH_W); }
+    catch(e){ throw new Error("拿不到写特征 0100079a"); }
+    if (!this.write.properties.writeWithoutResponse){
+      logLine("sy", "注意：该特征不声明 writeWithoutResponse");
+    }
+
+    // 订阅所有可通知的特征（两套服务都要订，有人在这里丢过好几天）
+    var all = [svc];
+    try { all.push(await server.getPrimaryService(SVC_FE)); } catch(e){}
+    var subCount = 0;
+    for (var k=0;k<all.length;k++){
+      var chars = await all[k].getCharacteristics();
+      for (var c=0;c<chars.length;c++){
+        var ch = chars[c];
+        if (ch.properties.notify || ch.properties.indicate){
+          try {
+            ch.addEventListener("characteristicvaluechanged", this.onNotify.bind(this));
+            await ch.startNotifications();
+            this.notify.push(ch);
+            subCount++;
+            logLine("sy", "订阅 " + ch.uuid.slice(0,8) + "…");
+          } catch(e){}
+        }
+      }
+    }
+    logLine("sy", "共订阅 " + subCount + " 个通知特征");
+    $("iSvc").textContent = subCount + " 个通知特征";
+
+    this.connected = true;
+    setSt("已连接", "on");
+    $("btnDisc").disabled = false;
+    $("btnName").disabled = true;
+    $("btnAll").disabled = true;
+  },
+
+  onLost: function(){
+    this.connected = false;
+    setSt("已断开", "");
+    $("btnDisc").disabled = true;
+    $("btnName").disabled = false;
+    $("btnAll").disabled = false;
+    logLine("er", "── 连接断开 ──");
+  },
+
+  onNotify: function(ev){
+    var ch = ev.target;
+    var v = new Uint8Array(ch.value.buffer);
+    if (ch.uuid.indexOf("0200079a") === 0) {
+      logLine("rx", "← " + hex(v));
+      this.parseFrame(v);
+    }
+  },
+
+  parseFrame: function(buf){
+    for (var i=0;i<buf.length;){
+      if (buf[i] !== 0xAA){ i++; continue; }
+      if (i+4 > buf.length) return;
+      var j = i+1, len = 0, shift = 0, b;
+      do {
+        if (j >= buf.length) return;
+        b = buf[j++]; len |= (b & 0x7f) << shift; shift += 7;
+      } while (b & 0x80);
+      var total = j + len;
+      if (total > buf.length) return;
+      var inner = buf.subarray(j+2, total);
+      if (inner.length >= 5){
+        var cmd = inner[0] | (inner[1]<<8);
+        var seq = inner[2];
+        var plen = inner[3] | (inner[4]<<8);
+        var pl = inner.subarray(5, 5+plen);
+        this.onFrame(cmd, seq, pl);
+      }
+      i = total;
+    }
+  },
+
+  onFrame: function(cmd, seq, pl){
+    var key = (cmd & 0x7fff) + ":" + seq;
+    var w = this.pending[key];
+    if (w){ delete this.pending[key]; clearTimeout(w.t); w.ok(pl); return; }
+    // 推送：降噪变化
+    if (cmd === 0x0204 && pl.length >= 4 && pl[0] === 0x03 && pl[1] === 0x01){
+      markNoise(pl[3]);
+    }
+    if (cmd === 0x8000 + CMD.BATTERY) paintBatt(pl);
+  },
+
+  send: async function(cmd, payload){
+    payload = payload || new Uint8Array(0);
+    var seq = this.seq++ & 0xff;
+    var frame = encodeFrame(cmd, seq, payload);
+    logLine("tx", "→ " + cmd.toString(16).padStart(4,"0") + " s" + String(seq).padStart(2,"0")
+                 + (payload.length ? "  " + hex(payload) : ""));
+    await this.write.writeValueWithoutResponse(frame);
+    return seq;
+  },
+
+  req: function(cmd, payload, ms){
+    var self = this;
+    ms = ms || 2500;
+    if (!this.connected) return Promise.reject(new Error("未连接"));
+    var seq = this.seq & 0xff;
+    return new Promise(function(ok, no){
+      var t = setTimeout(function(){
+        delete self.pending[cmd + ":" + seq];
+        no(new Error("命令 " + cmd.toString(16) + " 超时"));
+      }, ms);
+      self.pending[cmd + ":" + seq] = { ok: ok, t: t };
+      self.send(cmd, payload).catch(function(e){ clearTimeout(t); no(e); });
+    });
+  }
+};
+
+function markNoise(v){
+  var btns = document.querySelectorAll("#segNoise button");
+  for (var i=0;i<btns.length;i++) btns[i].classList.toggle("active", Number(btns[i].dataset.n) === v);
+}
+
+function paintBatt(pl){
+  if (pl.length < 2) return;
+  var n = pl[1];
+  for (var i=0;i<n;i++){
+    var off = 2 + i*2;
+    if (off+1 >= pl.length) break;
+    var type = pl[off], raw = pl[off+1];
+    var lvl = raw & 0x7f;
+    var el = type===1 ? $("bL") : type===2 ? $("bR") : type===3 ? $("bC") : null;
+    if (el) el.textContent = lvl;
+  }
+}
+
+/* ---------- 握手 ---------- */
+async function handshake(){
+  logLine("sy", "── 握手 ──");
+  setSt("握手…", "busy");
+
+  try {
+    var caps = await BLE.req(CMD.CAPS, null, 3000);
+    logLine("sy", "能力位 " + hex(caps.subarray(1)));
+  } catch(e){ logLine("er", "0100 无回包"); }
+
+  try { await BLE.req(CMD.VENDOR, new Uint8Array([0xff,0xff]), 2000); } catch(e){}
+
+  try {
+    var ev = await BLE.req(CMD.EVENTS, null, 2000);
+    if (ev.length >= 2){
+      var codes = Array.prototype.slice.call(ev.subarray(2, 2+ev[1]));
+      logLine("sy", "事件码 " + codes.map(function(c){return c.toString(16);}).join(" "));
+      if (codes.length){
+        var reg = new Uint8Array(1+codes.length);
+        reg[0] = codes.length; reg.set(codes, 1);
+        await BLE.req(CMD.EVREG, reg, 2000).catch(function(){});
+        logLine("sy", "已注册推送");
+      }
+    }
+  } catch(e){}
+
+  try { var b = await BLE.req(CMD.BATTERY, null, 2000); paintBatt(b); } catch(e){}
+
+  try {
+    var p = await BLE.req(CMD.PRODUCT, null, 2000);
+    if (p.length >= 4){
+      var id = ((p[3]<<16)|(p[2]<<8)|p[1]).toString(16).padStart(6,"0").toUpperCase();
+      $("iPid").textContent = "0x" + id + (id === "062014" ? "  ✓ Buds Pro 2" : "");
+      logLine("sy", "型号 0x" + id);
+    }
+  } catch(e){}
+
+  try { await BLE.req(CMD.MTU, new Uint8Array([0x00,0x02]), 1500); } catch(e){}
+
+  try {
+    var nz = await BLE.req(CMD.NOISE_Q, new Uint8Array([0x01,0x01]), 1500);
+    if (nz.length >= 4) markNoise(nz[3]);
+  } catch(e){}
+
+  setSt("已连接", "on");
+  logLine("sy", "── 握手完成 ──");
+  say("连上了。协议走通，直接改降噪试试。", "ok", 6000);
+}
+
+/* ---------- 事件 ---------- */
+
+["btnName","btnAll"].forEach(function(id){
+  $(id).addEventListener("click", function(){
+    var mode = id === "btnName" ? "name" : "all";
+    if (!navigator.bluetooth){
+      say("这个浏览器没有 Web Bluetooth。Android 上的 Chrome / Edge 有。", "err", 0);
+      return;
+    }
+    BLE.connect(mode).then(function(){
+      return handshake();
+    }).catch(function(e){
+      $("btnName").disabled = false;
+      $("btnAll").disabled = false;
+      setSt("失败", "");
+      logLine("er", e.name + ": " + e.message);
+      if (e.name === "NotFoundError"){
+        say("没选设备，不算失败。", "warn", 4000);
+      } else {
+        say("连接失败：" + e.message, "err", 0);
+      }
+    });
+  });
+});
+
+$("btnDisc").addEventListener("click", function(){
+  if (BLE.dev && BLE.dev.gatt.connected) BLE.dev.gatt.disconnect();
+  BLE.onLost();
+});
+
+document.querySelectorAll("#segNoise button").forEach(function(b){
+  b.addEventListener("click", async function(){
+    if (!BLE.connected) return say("先连接。", "warn", 2500);
+    var v = Number(b.dataset.n);
+    try {
+      await BLE.send(CMD.NOISE_W, new Uint8Array([0x01,0x01,v]));
+      markNoise(v);
+    } catch(e){ say("发送失败：" + e.message, "err", 4000); }
+  });
+});
+
+document.querySelectorAll("#segEq button").forEach(function(b){
+  b.addEventListener("click", async function(){
+    if (!BLE.connected) return say("先连接。", "warn", 2500);
+    var v = Number(b.dataset.e);
+    try {
+      await BLE.send(CMD.EQ_W, new Uint8Array([v]));
+      if (document.querySelector("#segEq .active")) document.querySelector("#segEq .active").classList.remove("active");
+      b.classList.add("active");
+    } catch(e){ say("发送失败：" + e.message, "err", 4000); }
+  });
+});
+
+(function init(){
+  if (!("bluetooth" in navigator)){
+    say("当前浏览器没有 Web Bluetooth。"
+      + "Android 请用 Chrome / Edge；iOS 全部不支持。", "err", 0);
+    $("btnName").disabled = true;
+    $("btnAll").disabled = true;
+  } else if (!window.isSecureContext){
+    say("必须用 https 或 localhost 打开。", "err", 0);
+  } else {
+    say("断电重启耳机，或先关掉手机蓝牙，再点「按名称连接」。", "warn", 0);
+  }
+})();
+</script>
+</body>
+</html>

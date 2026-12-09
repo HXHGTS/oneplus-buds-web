@@ -357,7 +357,8 @@ class OpoSession extends EventTarget {
   }
 
   async open(port, timeoutMs = 25000) {
-    this.#port = port;
+    // 注意：这里不先赋 #port。connected 以 #port 判定，
+    // 若提前赋值，电量定时器会在端口尚未打开时就发帧（日志里出现假 TX）。
     // Android 的 RFCOMM connect() 自带约 12 秒超时，之后会回传真实错误原因。
     // 所以这里的兜底必须设在它之后（25s），否则会抢在 Android 前面把
     // socket 销毁，反而吞掉真正的错误信息
@@ -383,6 +384,7 @@ class OpoSession extends EventTarget {
     }
     clearTimeout(timer);
 
+    this.#port = port;   // 打开成功后才算连接
     this.#reader = port.readable.getReader();
     this.#writer = port.writable.getWriter();
     this.#closing = false;
@@ -738,7 +740,9 @@ $("btnConnect").addEventListener("click", async () => {
           + "仍不行按顺序排查：① 手机上欢律是否还开着；"
           + "② 先在系统里播几秒音乐，让音频链路活跃 —— "
           + "有些固件只在音频连接期间才接受控制连接；"
-          + "③ 系统设置里的耳机页也可能占着连接。",
+          + "③ 系统设置里的耳机页也可能占着连接。\n\n"
+          + "两个端口都超时的话，RFCOMM 这条路在你的手机上就是不通的 —— "
+          + "换 BLE 通道试试：ble.html",
           "err", 0
         );
         return;
