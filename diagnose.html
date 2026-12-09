@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Web Serial 自检</title>
+<style>
+  :root{--bg:#0b0d10;--panel:#14171c;--line:#262b33;--txt:#e8ecf2;--dim:#87909e;
+        --ok:#31c48d;--warn:#f5a524;--err:#f14d5a;--acc:#4c8dff}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--txt);
+       font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+       padding:18px 14px 48px;min-height:100vh}
+  .wrap{max-width:640px;margin:0 auto}
+  h1{font-size:17px;margin:0 0 4px;font-weight:650}
+  .sub{color:var(--dim);font-size:12.5px;margin-bottom:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:13px;
+        padding:14px 16px;margin-bottom:12px}
+  .row{display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:none}
+  .ico{flex:none;width:18px;font-size:14px;line-height:1.6;text-align:center}
+  .k{flex:1;min-width:0}
+  .k .t{font-size:14px}
+  .k .d{font-size:12px;color:var(--dim);margin-top:2px;word-break:break-all}
+  .pass .ico{color:var(--ok)} .fail .ico{color:var(--err)} .warn .ico{color:var(--warn)}
+  button{font:inherit;width:100%;padding:13px;border-radius:11px;border:1px solid #3a6fd8;
+         background:linear-gradient(180deg,#4c8dff,#3a6fd8);color:#fff;font-weight:600;
+         margin-top:6px;cursor:pointer}
+  button:disabled{opacity:.45}
+  button.ghost{background:var(--panel);border-color:var(--line);color:var(--txt);font-weight:400}
+  pre{background:#0a0c0f;border:1px solid var(--line);border-radius:10px;padding:11px;
+      font:11.5px/1.6 ui-monospace,Consolas,monospace;color:#9aa4b2;overflow:auto;
+      max-height:220px;margin:10px 0 0;white-space:pre-wrap;word-break:break-all}
+  .verdict{padding:13px 15px;border-radius:12px;font-size:14px;line-height:1.7;margin-bottom:14px;display:none}
+  .verdict.show{display:block}
+  .verdict.ok{background:#0f2419;border:1px solid #1e4433;color:#a5ebc4}
+  .verdict.warn{background:#2a2314;border:1px solid #4a3d20;color:#ffd18b}
+  .verdict.err{background:#2a161a;border:1px solid #4a2027;color:#ffb3ba}
+  h2{font-size:12px;color:var(--dim);margin:0 0 10px;letter-spacing:.6px;text-transform:uppercase;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Web Serial 自检</h1>
+  <div class="sub">判断这台设备上的浏览器能不能连蓝牙耳机</div>
+
+  <div class="verdict" id="verdict"></div>
+
+  <div class="card">
+    <h2>环境</h2>
+    <div class="row" id="r-secure"><span class="ico">·</span><div class="k"><div class="t">安全上下文</div><div class="d"></div></div></div>
+    <div class="row" id="r-serial"><span class="ico">·</span><div class="k"><div class="t">navigator.serial 存在</div><div class="d"></div></div></div>
+    <div class="row" id="r-ports"><span class="ico">·</span><div class="k"><div class="t">已授权的端口</div><div class="d"></div></div></div>
+  </div>
+
+  <div class="card">
+    <h2>实测</h2>
+    <p style="font-size:12.5px;color:var(--dim);margin:0 0 10px">
+      点下面的按钮会弹出设备选择框。要确认能不能用，必须真的点一次。
+    </p>
+    <button id="btnPick">打开设备选择框</button>
+    <button id="btnPorts" class="ghost">复查已授权端口</button>
+    <pre id="out">等待操作…</pre>
+  </div>
+
+  <div class="card">
+    <h2>这台设备</h2>
+    <div class="row"><div class="k"><div class="t" id="ua"></div></div></div>
+  </div>
+
+  <div class="card">
+    <h2>结论怎么看</h2>
+    <div style="font-size:13px;color:var(--dim);line-height:1.85">
+      <b style="color:var(--txt)">选择框里出现耳机</b> → 能用，回控制台页面连接。<br>
+      <b style="color:var(--txt)">选择框是空的</b> → 浏览器读不到蓝牙端口，看上面的提示。<br>
+      <b style="color:var(--txt)">报错 NotFoundError</b> → 你关掉了选择框，不算失败。
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+var $ = function (id) { return document.getElementById(id); };
+var OPO = "0000079A-D102-11E1-9B23-00025B00A5A5";
+var FALLBACK = "00001107-D102-11E1-9B23-00025B00A5A5";
+var SPP = "00001101-0000-1000-8000-00805f9b34fb";
+
+function mark(id, state, detail) {
+  var el = $(id);
+  el.className = "row " + state;
+  el.querySelector(".ico").textContent = state === "pass" ? "\u2713" : state === "fail" ? "\u2715" : "!";
+  if (detail !== undefined) el.querySelector(".d").textContent = detail;
+}
+
+function say(msg) { $("out").textContent = msg; }
+
+function verdict(kind, html) {
+  var v = $("verdict");
+  v.className = "verdict show " + kind;
+  v.innerHTML = html;
+}
+
+function chromeMajor(ua) {
+  var m = ua.match(/Chrome\/(\d+)/);
+  return m ? Number(m[1]) : null;
+}
+
+async function refreshPorts() {
+  try {
+    var ports = await navigator.serial.getPorts();
+    if (!ports.length) {
+      mark("r-ports", "warn", "0 个（还没授权过任何端口）");
+      return;
+    }
+    var lines = ports.map(function (p, i) {
+      var info = p.getInfo();
+      var kind = info.bluetoothServiceClassId
+        ? "蓝牙 " + info.bluetoothServiceClassId
+        : info.usbVendorId
+          ? "USB " + info.usbVendorId.toString(16) + ":" + (info.usbProductId || 0).toString(16)
+          : "未知类型";
+      return "#" + i + " " + kind;
+    });
+    mark("r-ports", "pass", lines.join("  |  "));
+  } catch (e) {
+    mark("r-ports", "fail", e.name + ": " + e.message);
+  }
+}
+
+(async function init() {
+  var ua = navigator.userAgent;
+  $("ua").textContent = ua;
+
+  if (window.isSecureContext) {
+    mark("r-secure", "pass", "isSecureContext = true");
+  } else {
+    mark("r-secure", "fail", "不是 https / localhost，设备 API 全部不可用");
+  }
+
+  var hasSerial = "serial" in navigator;
+  mark("r-serial", hasSerial ? "pass" : "fail",
+       hasSerial ? "存在" : "不存在 —— 这个浏览器不支持 Web Serial");
+
+  if (!hasSerial) {
+    verdict("err", "这台设备的浏览器没有 <b>navigator.serial</b>，无法连耳机。<br>"
+      + "Android 上需要 <b>Chrome 138 及以上</b>；iOS 上任何浏览器都不支持（全部是 WebKit）。");
+    $("btnPick").disabled = true;
+    $("btnPorts").disabled = true;
+    say("浏览器不支持 Web Serial，无法继续。");
+    return;
+  }
+
+  await refreshPorts();
+
+  var major = chromeMajor(ua);
+  if (major !== null && major >= 155) {
+    verdict("warn",
+      "检测到 Chrome <b>" + major + "</b>。Android 上有一个已知回归："
+      + "<b>Chrome 155 起，Web Serial 在某些设备上列不出任何蓝牙 RFCOMM 端口</b>"
+      + "（同设备 Chrome 140 正常）。原因是新版实现依赖 Android Serial API，"
+      + "而该服务只在部分设备的新固件里存在。<br><br>"
+      + "如果下面的选择框是空的，这就是原因 —— 不是你的操作问题，也不是耳机问题。");
+  } else if (major !== null && major >= 138 && major < 155) {
+    verdict("ok", "Chrome <b>" + major + "</b>，处于蓝牙 RFCOMM 可用的版本区间。点下面的按钮实测。");
+  } else if (major !== null && major < 138) {
+    verdict("err", "Chrome <b>" + major + "</b> 太旧，Android 上需要 138 以上才有蓝牙 RFCOMM 支持。");
+  } else {
+    verdict("ok", "环境检查通过，点下面的按钮实测。");
+  }
+})();
+
+$("btnPorts").addEventListener("click", async function () {
+  say("复查中…");
+  await refreshPorts();
+  var ports = await navigator.serial.getPorts().catch(function () { return []; });
+  say(ports.length ? "已授权 " + ports.length + " 个端口" : "仍然 0 个已授权端口");
+});
+
+$("btnPick").addEventListener("click", async function () {
+  say("正在打开选择框…");
+  try {
+    var port = await navigator.serial.requestPort({
+      allowedBluetoothServiceClassIds: [OPO, FALLBACK, SPP]
+    });
+    var info = port.getInfo();
+    say("选中了一个端口\n" + JSON.stringify(info, null, 2) + "\n\n下一步：尝试打开它。");
+    try {
+      await port.open({ baudRate: 115200, bufferSize: 4096 });
+      say("端口打开成功\n" + JSON.stringify(info, null, 2)
+        + "\n\n这台设备可以正常连接耳机，去控制台页面吧。");
+      await port.close();
+      verdict("ok", "实测定论：<b>这台设备可用</b>。端口能打开，说明 RFCOMM 链路是通的。");
+    } catch (e2) {
+      say("端口打不开：" + e2.name + " — " + e2.message);
+      verdict("err", "端口选中了但打不开：<b>" + e2.name + "</b>。"
+        + "通常是耳机正被另一个 App（如欢律）占着控制连接。");
+    }
+  } catch (e) {
+    if (e.name === "NotFoundError") {
+      say("选择框已关闭，你没有选设备（不算失败）。\n\n"
+        + "如果选择框里本来就是空的，说明浏览器根本没枚举到蓝牙端口 —— 这才是真正的问题。");
+      verdict("warn", "选择框是空的。<br>可能原因：① Chrome 155+ 的已知回归；"
+        + "② 耳机没在系统里配对；③ 系统还没建立 SDP 缓存。");
+    } else {
+      say(e.name + " — " + e.message);
+      verdict("err", "请求被拒绝：<b>" + e.name + "</b><br>" + e.message);
+    }
+  }
+});
+</script>
+</body>
+</html>
