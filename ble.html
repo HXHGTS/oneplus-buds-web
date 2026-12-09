@@ -100,13 +100,16 @@
   </div>
 
   <div class="card">
-    <h2>音效</h2>
-    <div class="seg" id="segEq">
-      <button data-e="0">均衡</button>
-      <button data-e="1">低音</button>
-      <button data-e="2">人声</button>
-      <button data-e="3">饱满</button>
+    <h2>音效 · 丹拿调音</h2>
+    <div class="seg" id="segEq"></div>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+      <button id="btnProbe" style="flex:1">探测其它音效档</button>
+      <button id="btnEqRead" style="flex:1">重新读取</button>
     </div>
+    <p style="font-size:12px;color:var(--dim);margin:10px 0 0;line-height:1.75">
+      点击后会遍历 id，把耳机<b>真正接受</b>且回读一致的档位列出来。
+      用于找出 catalog 里没记录的第五档（Hans Zimmer 特调）。
+    </p>
   </div>
 
   <div class="card">
@@ -401,7 +404,20 @@ var BLE = {
 var NOISE_NAME = { 0x01:"关闭", 0x02:"降噪", 0x04:"通透", 0x08:"关闭", 0x10:"深度降噪",
                    0x20:"中度降噪", 0x40:"轻度降噪", 0x80:"智能降噪", 0x100:"通透",
                    0x200:"通透(人声增强)", 0x800:"自适应" };
-var EQ_NAME = { 0:"均衡", 1:"低音", 2:"人声", 3:"饱满" };
+// Buds Pro 2 (062014) 的 0406 用的是 modeType，不是 0-3 的序号。
+// 依据 MODELS.md 的 equalizerMode：
+//   protocolIndex 0 -> modeType 11   (Balanced 丹拿默认)
+//   protocolIndex 1 -> modeType 12   (Bold 动态)
+//   protocolIndex 2 -> modeType 14   (Serenade 人声)
+//   protocolIndex 3 -> modeType 13   (Bass 低音)
+// 另有第五档 Hans Zimmer 特调，catalog 未记录，用探测功能找。
+var EQ_NAME = { 11:"均衡 (Balanced)", 12:"动态 (Bold)", 14:"人声 (Serenade)", 13:"低音 (Bass)" };
+var EQ_PRESETS = [
+  { id:11, name:"均衡",  sub:"Balanced · 丹拿" },
+  { id:12, name:"动态",  sub:"Bold" },
+  { id:14, name:"人声",  sub:"Serenade" },
+  { id:13, name:"低音",  sub:"Bass" }
+];
 
 function markNoise(v){
   $("stNoise").textContent = (NOISE_NAME[v] || "未知") + "  (0x" + v.toString(16) + ")";
@@ -412,11 +428,24 @@ function markNoise(v){
 }
 
 function markEq(v){
-  $("stEq").textContent = (EQ_NAME[v] !== undefined ? EQ_NAME[v] : "未知") + "  (" + v + ")";
+  $("stEq").textContent = (EQ_NAME[v] !== undefined ? EQ_NAME[v] : "未知档位") + "  (" + v + ")";
   var btns = document.querySelectorAll("#segEq button");
   for (var i=0;i<btns.length;i++){
     btns[i].classList.toggle("active", Number(btns[i].dataset.e) === v);
   }
+}
+
+// 动态渲染 EQ 按钮
+function renderEq(){
+  var box = $("segEq");
+  box.innerHTML = "";
+  EQ_PRESETS.forEach(function(p){
+    var b = document.createElement("button");
+    b.dataset.e = p.id;
+    b.innerHTML = p.name + '<br><span style="font-size:10px;opacity:.55">' + p.sub + "</span>";
+    b.onclick = function(){ doEq(p.id); };
+    box.appendChild(b);
+  });
 }
 
 // 读当前降噪 / EQ 真实状态
@@ -560,36 +589,90 @@ document.querySelectorAll("#segNoise button").forEach(function(b){
   });
 });
 
-document.querySelectorAll("#segEq button").forEach(function(b){
-  b.addEventListener("click", async function(){
-    if (!BLE.connected) return say("先连接。", "warn", 2500);
-    var v = Number(b.dataset.e);
-    logLine("sy", "── EQ 写入 id=" + v + " ──");
-    try {
-      var r = await BLE.write(CMD.EQ_W, new Uint8Array([v]), 2500);
-      logLine("sy", "EQ 写回包 status=0x" + r.status.toString(16)
-                   + "  载荷 " + hex(r.payload));
-      if (r.status === 0x00){
-        // 接受 ≠ 生效。回读 010F 看耳机自己说现在是什么。
-        setTimeout(async function(){
-          var eq = await readEq();
-          if (!eq){
-            say("EQ 写入被接受，但 010F 读不回当前值。"
-              + "这个型号可能不支持回读，请用耳朵确认。", "warn", 8000);
-          }
-        }, 500);
-      } else if (r.status === 0x0E){
-        say("耳机拒绝了：没戴在耳朵上。戴上再试。", "warn", 6000);
-      } else {
-        say("EQ 被拒绝，status=0x" + r.status.toString(16)
-          + "。这个预设 id 在你这个型号上可能不存在。", "err", 8000);
-      }
-    } catch(e){
-      say("EQ 写入无回包（" + e.message + "）。"
-        + "耳机可能不接受 0406，或需要另一种写法。", "err", 8000);
+// 写 EQ 档位：发 0406 + 回读 010F 验证
+async function doEq(id, quiet){
+  if (!BLE.connected) return say("先连接。", "warn", 2500);
+  logLine("sy", "── EQ 写入 id=" + id + " ──");
+  try {
+    var r = await BLE.write(CMD.EQ_W, new Uint8Array([id]), 2500);
+    logLine("sy", "EQ 写回包 status=0x" + r.status.toString(16)
+                 + "  载荷 " + hex(r.payload));
+    if (r.status !== 0x00 && r.status !== 0x0E){
+      if (!quiet) say("这个档位被拒绝，status=0x" + r.status.toString(16)
+        + "。说明耳机没有这个 id。", "err", 6000);
+      return { ok:false, status:r.status };
     }
-  });
+    if (r.status === 0x0E){
+      if (!quiet) say("耳机拒绝了：没戴在耳朵上。", "warn", 6000);
+      return { ok:false, status:r.status };
+    }
+    // 接受 ≠ 生效，回读确认
+    await new Promise(function(res){ setTimeout(res, 450); });
+    var eq = await readEq();
+    var now = eq && eq.length >= 2 ? eq[1] : -1;
+    if (quiet) return { ok: now === id, status: 0, read: now };
+    if (now === id){
+      say("已切到「" + (EQ_NAME[id] || ("id " + id)) + "」，耳机回读确认。", "ok", 4000);
+      return { ok:true, status:0, read: now };
+    }
+    if (now < 0){
+      say("写入被接受，但 010F 读不回当前值。用耳朵确认一下。", "warn", 7000);
+      return { ok:false, status:0, read:-1 };
+    }
+    say("写入被接受，但回读是 " + now + " 而不是 " + id
+      + "。说明这个 id 没有真正生效。", "warn", 8000);
+    return { ok:false, status:0, read: now };
+  } catch(e){
+    if (!quiet) say("EQ 写入无回包（" + e.message + "）。", "err", 7000);
+    return { ok:false, status:-1 };
+  }
+}
+
+// 探测：遍历 id，找出耳机真正接受且回读一致的档位
+async function probeEq(){
+  if (!BLE.connected) return say("先连接。", "warn", 2500);
+  if (!confirm("将逐个试探 id 1-50，大约需要 1-2 分钟，期间声音会不断变化。继续？")) return;
+
+  var before = await readEq();
+  var baseId = before && before.length >= 2 ? before[1] : null;
+  logLine("sy", "── 开始探测，当前档位 " + baseId + " ──");
+  $("btnProbe").disabled = true;
+
+  var found = [];
+  for (var id = 1; id <= 50; id++){
+    if (!BLE.connected) break;
+    var res = await doEq(id, true);
+    if (res.ok){
+      found.push(id);
+      logLine("sy", "✓ id " + id + " 有效且回读一致");
+    } else if (res.status === 0){
+      logLine("sy", "· id " + id + " 接受但未生效（回读 " + res.read + "）");
+    }
+    await new Promise(function(r){ setTimeout(r, 260); });
+  }
+
+  // 恢复原档位
+  if (baseId) await doEq(baseId, true);
+
+  $("btnProbe").disabled = false;
+  if (found.length){
+    logLine("sy", "── 探测完成，有效档位: " + found.join(", ") + " ──");
+    say("发现 " + found.length + " 个有效档位：" + found.join("、")
+      + "。已知 11/12/13/14 是四个丹拿档，其余就是隐藏档。", "ok", 15000);
+  } else {
+    say("没探到有效档位。可能这副耳机的 EQ 走的不是 0406。", "err", 12000);
+  }
+}
+
+$("btnProbe").addEventListener("click", probeEq);
+$("btnEqRead").addEventListener("click", async function(){
+  if (!BLE.connected) return say("先连接。", "warn", 2500);
+  var eq = await readEq();
+  if (!eq) say("010F 读不回。", "warn", 5000);
+  else say("当前音效档位 id = " + eq[1] + "（" + (EQ_NAME[eq[1]] || "未知") + "）", "ok", 6000);
 });
+
+renderEq();
 
 // 每 8 秒回读一次降噪状态，用户在耳机上捏出来的变化也能跟上
 setInterval(function(){
@@ -597,7 +680,7 @@ setInterval(function(){
 }, 8000);
 
 // 版本号：每次改动手动递增，页面上一眼能看出加载的是哪版
-var BUILD = "b6";
+var BUILD = "b7";
 
 (function selfCheck(){
   var problems = [];
