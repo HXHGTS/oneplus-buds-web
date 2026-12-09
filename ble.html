@@ -107,8 +107,10 @@
       <button id="btnEqRead" style="flex:1">重新读取</button>
     </div>
     <p style="font-size:12px;color:var(--dim);margin:10px 0 0;line-height:1.75">
-      遍历 id 0-30，<b>只有收到 0504 推送才算真的切换了音效</b>。
-      回读一致只证明耳机把数字存下来了，不代表它改了声音。
+      遍历 id 0-30，记录回包状态与 010F 回读。<br>
+      <b style="color:var(--warn)">注意：这副耳机切 EQ 时不推 0504</b>，
+      所以此表只反映"耳机接受了哪些 id"，不反映"听感是否变化"。
+      已知生效档位：<code>0 均衡 / 1 深海低音 / 2 纯净人声 / 3 明快清亮 / 7 汉斯季默</code>。
     </p>
     <div id="probeOut" style="display:none;margin-top:12px;padding:10px;
          background:#0a0c0f;border:1px solid var(--line);border-radius:10px;
@@ -439,19 +441,21 @@ var BLE = {
 var NOISE_NAME = { 0x01:"关闭", 0x02:"降噪", 0x04:"通透", 0x08:"关闭", 0x10:"深度降噪",
                    0x20:"中度降噪", 0x40:"轻度降噪", 0x80:"智能降噪", 0x100:"通透",
                    0x200:"通透(人声增强)", 0x800:"自适应" };
-// Buds Pro 2 (062014) 的 0406 用的是 modeType，不是 0-3 的序号。
-// 依据 MODELS.md 的 equalizerMode：
-//   protocolIndex 0 -> modeType 11   (Balanced 丹拿默认)
-//   protocolIndex 1 -> modeType 12   (Bold 动态)
-//   protocolIndex 2 -> modeType 14   (Serenade 人声)
-//   protocolIndex 3 -> modeType 13   (Bass 低音)
-// 另有第五档 Hans Zimmer 特调，catalog 未记录，用探测功能找。
-var EQ_NAME = { 11:"均衡 (Balanced)", 12:"动态 (Bold)", 14:"人声 (Serenade)", 13:"低音 (Bass)" };
+// Buds Pro 2 的 0406 预设 id —— 实测确认，不是猜的。
+// 方法：用欢律逐个切档，退出后再连本页读 010F，取耳机自己承认的值。
+// 这套映射与 MODELS.md 的 modeType(11-14) 完全不同，后者是厂商 App 内部枚举。
+var EQ_NAME = {
+  0: "均衡",      1: "深海低音",  2: "纯净人声",
+  3: "明快清亮",  4: "档位 4",    5: "档位 5",
+  6: "档位 6",    7: "汉斯季默",  8: "档位 8"
+};
+
 var EQ_PRESETS = [
-  { id:11, name:"均衡",  sub:"Balanced · 丹拿" },
-  { id:12, name:"动态",  sub:"Bold" },
-  { id:14, name:"人声",  sub:"Serenade" },
-  { id:13, name:"低音",  sub:"Bass" }
+  { id:0, name:"均衡",     sub:"Balanced · 丹拿" },
+  { id:1, name:"深海低音", sub:"Bass" },
+  { id:2, name:"纯净人声", sub:"Serenade" },
+  { id:3, name:"明快清亮", sub:"Bold" },
+  { id:7, name:"汉斯季默", sub:"Zimmer" }
 ];
 
 function markNoise(v){
@@ -463,7 +467,7 @@ function markNoise(v){
 }
 
 function markEq(v){
-  $("stEq").textContent = (EQ_NAME[v] !== undefined ? EQ_NAME[v] : "未知档位") + "  (" + v + ")";
+  $("stEq").textContent = (EQ_NAME[v] !== undefined ? EQ_NAME[v] : "未命名") + "  (id " + v + ")";
   var btns = document.querySelectorAll("#segEq button");
   for (var i=0;i<btns.length;i++){
     btns[i].classList.toggle("active", Number(btns[i].dataset.e) === v);
@@ -794,7 +798,7 @@ setInterval(function(){
 }, 8000);
 
 // 版本号：每次改动手动递增，页面上一眼能看出加载的是哪版
-var BUILD = "b9";
+var BUILD = "b10";
 
 (function selfCheck(){
   var problems = [];
