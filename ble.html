@@ -107,9 +107,12 @@
       <button id="btnEqRead" style="flex:1">重新读取</button>
     </div>
     <p style="font-size:12px;color:var(--dim);margin:10px 0 0;line-height:1.75">
-      点击后会遍历 id，把耳机<b>真正接受</b>且回读一致的档位列出来。
-      用于找出 catalog 里没记录的第五档（Hans Zimmer 特调）。
+      遍历 id 0-30，<b>只有收到 0504 推送才算真的切换了音效</b>。
+      回读一致只证明耳机把数字存下来了，不代表它改了声音。
     </p>
+    <div id="probeOut" style="display:none;margin-top:12px;padding:10px;
+         background:#0a0c0f;border:1px solid var(--line);border-radius:10px;
+         overflow-x:auto"></div>
   </div>
 
   <div class="card">
@@ -338,8 +341,9 @@ var BLE = {
       paintBatt(pl.subarray(1));
       return;
     }
-    // 0504：EQ 变化推送
+    // 0504：EQ 变化推送 —— 这是"真的切了"的唯一可靠证据
     if (cmd === 0x0504 && pl.length >= 2){
+      if (window.__probe && window.__probe.active) window.__probe.pushes.push(pl[1]);
       markEq(pl[1]);
       return;
     }
@@ -631,36 +635,83 @@ async function doEq(id, quiet){
 // 探测：遍历 id，找出耳机真正接受且回读一致的档位
 async function probeEq(){
   if (!BLE.connected) return say("先连接。", "warn", 2500);
-  if (!confirm("将逐个试探 id 1-50，大约需要 1-2 分钟，期间声音会不断变化。继续？")) return;
+  if (!confirm("逐个试探 id 0-30，约 60 秒，声音会不断变化。\n"
+    + "会同时记录 0504 推送——只有收到推送才算真的切换。继续？")) return;
 
   var before = await readEq();
   var baseId = before && before.length >= 2 ? before[1] : null;
-  logLine("sy", "── 开始探测，当前档位 " + baseId + " ──");
-  $("btnProbe").disabled = true;
+  logLine("sy", "── 开始探测 0-30，起始档位 " + baseId + " ──");
 
-  var found = [];
-  for (var id = 1; id <= 50; id++){
+  $("btnProbe").disabled = true;
+  window.__probe = { active: true, pushes: [] };
+  var rows = [];
+
+  for (var id = 0; id <= 30; id++){
     if (!BLE.connected) break;
-    var res = await doEq(id, true);
-    if (res.ok){
-      found.push(id);
-      logLine("sy", "✓ id " + id + " 有效且回读一致");
-    } else if (res.status === 0){
-      logLine("sy", "· id " + id + " 接受但未生效（回读 " + res.read + "）");
+    window.__probe.pushes = [];
+
+    var status = null, readback = null;
+    try {
+      var r = await BLE.write(CMD.EQ_W, new Uint8Array([id]), 2000);
+      status = r.status;
+    } catch(e){ status = -1; }
+
+    if (status === 0){
+      await new Promise(function(r){ setTimeout(r, 420); });
+      var eq = await readEq();
+      readback = eq && eq.length >= 2 ? eq[1] : -1;
     }
-    await new Promise(function(r){ setTimeout(r, 260); });
+    var pushed = window.__probe.pushes.slice();
+    rows.push({ id:id, status:status, readback:readback, pushed:pushed });
+    await new Promise(function(r){ setTimeout(r, 180); });
   }
 
-  // 恢复原档位
-  if (baseId) await doEq(baseId, true);
-
+  window.__probe.active = false;
+  if (baseId !== null) await doEq(baseId, true);
   $("btnProbe").disabled = false;
-  if (found.length){
-    logLine("sy", "── 探测完成，有效档位: " + found.join(", ") + " ──");
-    say("发现 " + found.length + " 个有效档位：" + found.join("、")
-      + "。已知 11/12/13/14 是四个丹拿档，其余就是隐藏档。", "ok", 15000);
+
+  renderProbe(rows);
+}
+
+function renderProbe(rows){
+  var ok = rows.filter(function(r){ return r.status === 0; });
+  var real = rows.filter(function(r){ return r.pushed.length > 0; });
+
+  var html = '<table style="width:100%;border-collapse:collapse;font-size:11.5px;'
+    + 'font-variant-numeric:tabular-nums">'
+    + '<tr style="color:var(--dim);text-align:left">'
+    + '<th style="padding:4px 6px">id</th><th>status</th>'
+    + '<th>010F回读</th><th>0504推送</th></tr>';
+
+  rows.forEach(function(r){
+    if (r.status === -1 && r.readback === null && !r.pushed.length) return;
+    var isReal = r.pushed.length > 0;
+    var bg = isReal ? "background:#0f2419" : (r.status === 0 ? "" : "opacity:.4");
+    html += '<tr style="' + bg + ';border-top:1px solid var(--line)">'
+      + '<td style="padding:4px 6px">' + r.id + '</td>'
+      + '<td>' + (r.status === 0 ? "0x00" : r.status === -1 ? "超时" : "0x" + r.status.toString(16)) + '</td>'
+      + '<td>' + (r.readback === null ? "-" : r.readback) + '</td>'
+      + '<td>' + (isReal ? "✓ " + r.pushed.join(",") : "-") + '</td>'
+      + '</tr>';
+  });
+  html += "</table>";
+
+  var box = $("probeOut");
+  box.innerHTML = "<div style='margin-bottom:8px;font-size:12px;color:var(--dim)'>"
+    + "接受 " + ok.length + " 个｜<b style='color:var(--ok)'>真生效 " + real.length + " 个</b>"
+    + "（绿底 = 收到 0504 推送）</div>" + html;
+  box.style.display = "block";
+
+  logLine("sy", "── 探测完成 ──");
+  logLine("sy", "接受: " + ok.map(function(r){return r.id;}).join(",") || "无");
+  logLine("sy", "真生效: " + (real.map(function(r){return r.id;}).join(",") || "无"));
+
+  if (real.length){
+    say("真生效 " + real.length + " 个：" + real.map(function(r){return r.id;}).join("、")
+      + "。这些是收到 0504 推送的，可信。", "ok", 0);
   } else {
-    say("没探到有效档位。可能这副耳机的 EQ 走的不是 0406。", "err", 12000);
+    say("没有任何 id 触发 0504 推送。说明这批耳机切换 EQ 时不推 0504，"
+      + "或者 0406 不是这副耳机改音效的正确命令。", "warn", 0);
   }
 }
 
@@ -680,7 +731,7 @@ setInterval(function(){
 }, 8000);
 
 // 版本号：每次改动手动递增，页面上一眼能看出加载的是哪版
-var BUILD = "b7";
+var BUILD = "b8";
 
 (function selfCheck(){
   var problems = [];
