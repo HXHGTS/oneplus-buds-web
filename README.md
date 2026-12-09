@@ -156,6 +156,51 @@ https://ikunattackerz.uk/oneplus-buds-web/diagnose.html
 
 ---
 
+## 坑：UUID 必须全小写
+
+`requestPort()` 里所有蓝牙 UUID（`allowedBluetoothServiceClassIds` 和
+`filters[].bluetoothServiceClassId`）**必须全小写**，否则直接抛：
+
+```
+TypeError: Failed to execute 'requestPort' on 'Serial':
+  Invalid Bluetooth service class ID value.
+```
+
+原因在 Chromium 源码里写死：
+
+```cpp
+// third_party/blink/renderer/platform/wtf/uuid.h
+// "A valid UUID is a string made out of 5 groups of lower case
+//  hexadecimal characters separated by hyphens, in the form 8-4-4-4-12."
+
+bool IsValidUuid(const String& uuid) {
+  return base::Uuid::ParseLowercase(utf8.AsStringView()).is_valid();
+}
+```
+
+`ParseLowercase` 见到大写字母就返回 invalid，`GetBluetoothUUIDFromV8Value()`
+于是返回空串，`serial.cc` 检查空串后抛 TypeError。
+
+```js
+// ✗ 错
+navigator.serial.requestPort({
+  allowedBluetoothServiceClassIds: ["0000079A-D102-11E1-9B23-00025B00A5A5"],
+});
+
+// ✓ 对
+navigator.serial.requestPort({
+  allowedBluetoothServiceClassIds: ["0000079a-d102-11e1-9b23-00025b00a5a5"],
+});
+```
+
+`tests/verify_uuids.py` 会扫描页面里所有 UUID 字面量，拦下这类错误。
+
+另外：**不要传 `filters`**。只给 `allowedBluetoothServiceClassIds` 就够了 ——
+SPP 端口本来就是隐式允许的，而 `filters` 会把不匹配的端口（比如只暴露 SPP 的机型）
+从选择框里滤掉，白白缩小命中范围。
+
+---
+
 ## 排查
 
 | 现象 | 原因 |

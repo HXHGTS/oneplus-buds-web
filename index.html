@@ -227,8 +227,10 @@
 /* ============================================================
    OPOv1 协议常量
    ============================================================ */
-const OPO_SERVICE_UUID = "0000079A-D102-11E1-9B23-00025B00A5A5";
-const OPO_FALLBACK_UUID = "00001107-D102-11E1-9B23-00025B00A5A5";
+// ⚠️ UUID 必须全小写：Chromium 用 base::Uuid::ParseLowercase() 校验，
+// 大写字母会让 requestPort() 直接抛 TypeError: Invalid Bluetooth service class ID value.
+const OPO_SERVICE_UUID = "0000079a-d102-11e1-9b23-00025b00a5a5";
+const OPO_FALLBACK_UUID = "00001107-d102-11e1-9b23-00025b00a5a5";
 
 const CMD = {
   CAPS:     0x0100,
@@ -347,14 +349,11 @@ class OpoSession extends EventTarget {
 
   /** 必须在用户手势里同步调用（requestPort 要是第一个 await） */
   static async pick() {
-    const opts = {
+    // 只给 allowlist、不给 filters：自定义 UUID 端口会被放出来，
+    // 只暴露 SPP 的机型也能出现在选择框里。
+    return navigator.serial.requestPort({
       allowedBluetoothServiceClassIds: [OPO_SERVICE_UUID, OPO_FALLBACK_UUID],
-      filters: [
-        { bluetoothServiceClassId: OPO_SERVICE_UUID },
-        { bluetoothServiceClassId: OPO_FALLBACK_UUID },
-      ],
-    };
-    return navigator.serial.requestPort(opts);
+    });
   }
 
   async open(port) {

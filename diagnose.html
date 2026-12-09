@@ -81,8 +81,9 @@
 <script>
 "use strict";
 var $ = function (id) { return document.getElementById(id); };
-var OPO = "0000079A-D102-11E1-9B23-00025B00A5A5";
-var FALLBACK = "00001107-D102-11E1-9B23-00025B00A5A5";
+// UUID 必须全小写，Chromium 用 ParseLowercase 校验
+var OPO = "0000079a-d102-11e1-9b23-00025b00a5a5";
+var FALLBACK = "00001107-d102-11e1-9b23-00025b00a5a5";
 var SPP = "00001101-0000-1000-8000-00805f9b34fb";
 
 function mark(id, state, detail) {
