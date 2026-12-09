@@ -185,7 +185,7 @@ function encodeFrame(cmd, seq, payload){
 }
 
 var BLE = {
-  dev: null, write: null, notify: [], seq: 0, pending: {}, connected: false,
+  dev: null, wchar: null, notify: [], seq: 0, pending: {}, connected: false, maxFrame: 0,
 
   connect: async function(filterMode){
     var opts = {
@@ -597,7 +597,7 @@ setInterval(function(){
 }, 8000);
 
 // 版本号：每次改动手动递增，页面上一眼能看出加载的是哪版
-var BUILD = "b5";
+var BUILD = "b6";
 
 (function selfCheck(){
   var problems = [];
