@@ -356,10 +356,31 @@ class OpoSession extends EventTarget {
     });
   }
 
-  async open(port) {
+  async open(port, timeoutMs = 12000) {
     this.#port = port;
+    // Android 的 RFCOMM open() 不会自己超时：连不上就一直挂。
+    // 这里必须自己兜底，否则按钮永久禁用、用户无从取消。
+    const info = port.getInfo();
+    this.dispatchEvent(new CustomEvent("portinfo", { detail: info }));
+
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("OPEN_TIMEOUT")), timeoutMs);
+    });
     // RFCOMM 下 baudRate 无实际意义，但接口要求必填
-    await port.open({ baudRate: 115200, bufferSize: 64 * 1024 });
+    const opening = port.open({ baudRate: 115200, bufferSize: 64 * 1024 });
+    opening.catch(() => {}); // 超时后原 Promise 可能无人接收，先吞掉
+
+    try {
+      await Promise.race([opening, timeout]);
+    } catch (err) {
+      clearTimeout(timer);
+      try { await port.close(); } catch { /* 可能仍在 opening，关不掉属正常 */ }
+      this.#port = null;
+      throw err;
+    }
+    clearTimeout(timer);
+
     this.#reader = port.readable.getReader();
     this.#writer = port.writable.getWriter();
     this.#closing = false;
@@ -693,8 +714,33 @@ $("btnConnect").addEventListener("click", async () => {
   setStatus("选择设备…", "busy");
   try {
     const port = await OpoSession.pick();   // 必须是手势里的第一个 await
+    const info = port.getInfo();
+    const svcId = info.bluetoothServiceClassId || "(非蓝牙端口)";
+    logRaw("── 选中端口: " + svcId + " ──");
+
     setStatus("连接中…", "busy");
-    await session.open(port);
+    try {
+      await session.open(port, 12000);
+    } catch (openErr) {
+      $("btnConnect").disabled = false;
+      setStatus("连接失败", "");
+      if (openErr.message === "OPEN_TIMEOUT") {
+        const isOpo = String(svcId).toLowerCase().indexOf(OPO_SERVICE_UUID) === 0;
+        const other = isOpo ? "第二个（00001101… 标准 SPP）" : "第一个（0000079a… OPO 控制服务）";
+        logRaw("打开超时：12 秒内 RFCOMM 链路没建立", "er");
+        say(
+          "端口打开超时（12 秒）。链路压根没连上，还没到协议层。\n\n"
+          + "你选的是 " + svcId + "，换 " + other + " 再试一次。\n\n"
+          + "仍不行按顺序排查：① 手机上欢律是否还开着；"
+          + "② 先在系统里播几秒音乐，让音频链路活跃 —— "
+          + "有些固件只在音频连接期间才接受控制连接；"
+          + "③ 系统设置里的耳机页也可能占着连接。",
+          "err", 0
+        );
+        return;
+      }
+      throw openErr;
+    }
     $("btnDisconnect").disabled = false;
     $("btnRaw").disabled = false;
     $("swGame").disabled = false;
