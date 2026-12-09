@@ -217,9 +217,9 @@ var BLE = {
     }
 
     // 写特征
-    try { this.write = await svc.getCharacteristic(CH_W); }
+    try { this.wchar = await svc.getCharacteristic(CH_W); }
     catch(e){ throw new Error("拿不到写特征 0100079a"); }
-    if (!this.write.properties.writeWithoutResponse){
+    if (!this.wchar.properties.writeWithoutResponse){
       logLine("sy", "注意：该特征不声明 writeWithoutResponse");
     }
 
@@ -325,7 +325,9 @@ var BLE = {
     // ---- 推送 ----
     // 0204 event 03：降噪变化（在耳机上捏出来的也算）
     if (cmd === 0x0204 && pl.length >= 4 && pl[0] === 0x03 && pl[1] === 0x01){
-      markNoise(pl[3]);
+      var bm = 0;
+      for (var q = 3; q < pl.length; q++) bm |= pl[q] << ((q - 3) * 8);
+      markNoise(bm);
       return;
     }
     // 0204 event 01：电量推送
@@ -353,7 +355,7 @@ var BLE = {
       $("stMtu").textContent = frame.length + " 字节"
         + (frame.length > 20 ? "  ⚠ 可能超过默认 MTU" : "");
     }
-    await this.write.writeValueWithoutResponse(frame);
+    await this.wchar.writeValueWithoutResponse(frame);
     return seq;
   },
 
@@ -422,8 +424,12 @@ async function readNoise(){
   try {
     var pl = await BLE.req(CMD.NOISE_Q, new Uint8Array([0x01,0x01]), 1500);
     // 回包：[status, echo1, echo2, bitmap...]
-    // 回包 [status, 01, 01, bitmap...]，bitmap 取低字节足够（01/02/04 都在低位）
-    if (pl.length >= 4) markNoise(pl[3]);
+    // 回包 [status, 01, 01, bitmap(n 字节 LE)]，按小端拼完整位图
+    if (pl.length >= 4){
+      var v = 0;
+      for (var k = 3; k < pl.length; k++) v |= pl[k] << ((k - 3) * 8);
+      markNoise(v);
+    }
     return pl;
   } catch(e){ return null; }
 }
@@ -591,11 +597,11 @@ setInterval(function(){
 }, 8000);
 
 // 版本号：每次改动手动递增，页面上一眼能看出加载的是哪版
-var BUILD = "b4";
+var BUILD = "b5";
 
 (function selfCheck(){
   var problems = [];
-  if (typeof BLE.write !== "function") problems.push("BLE.write 缺失（旧缓存）");
+  if (typeof BLE.write !== "function") problems.push("BLE.write 缺失（旧缓存或命名冲突）");
   if (typeof BLE.req !== "function") problems.push("BLE.req 缺失");
   if (typeof readNoise !== "function") problems.push("readNoise 缺失");
   if (!$("stNoise")) problems.push("状态卡缺失");
