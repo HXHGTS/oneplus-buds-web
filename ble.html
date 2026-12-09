@@ -82,6 +82,14 @@
   </div>
 
   <div class="card">
+    <h2>当前状态</h2>
+    <div class="row"><span class="k">降噪</span><span id="stNoise">未知</span></div>
+    <div class="row"><span class="k">音效</span><span id="stEq">未知</span></div>
+    <div class="row"><span class="k">最长写入帧</span><span id="stMtu">--</span></div>
+    <div class="row"><span class="k">最后回包</span><span id="stLast">--</span></div>
+  </div>
+
+  <div class="card">
     <h2>降噪</h2>
     <div class="seg" id="segNoise">
       <button data-n="2">降噪</button>
@@ -261,36 +269,73 @@ var BLE = {
     }
   },
 
-  parseFrame: function(buf){
-    for (var i=0;i<buf.length;){
-      if (buf[i] !== 0xAA){ i++; continue; }
-      if (i+4 > buf.length) return;
-      var j = i+1, len = 0, shift = 0, b;
-      do {
-        if (j >= buf.length) return;
+  rxbuf: new Uint8Array(0),
+
+  // GATT notify 每次最多 20 字节（MTU 23），长回包会被切成好几段。
+  // 必须自己拼缓冲，否则只能看到半截帧。
+  parseFrame: function(chunk){
+    var buf = new Uint8Array(this.rxbuf.length + chunk.length);
+    buf.set(this.rxbuf, 0);
+    buf.set(chunk, this.rxbuf.length);
+    this.rxbuf = buf;
+
+    var i = 0;
+    for (;;){
+      while (i < buf.length && buf[i] !== 0xAA) i++;
+      if (i + 4 > buf.length) break;
+
+      var j = i + 1, len = 0, shift = 0, b, bad = false;
+      for (;;){
+        if (j >= buf.length){ bad = true; break; }
         b = buf[j++]; len |= (b & 0x7f) << shift; shift += 7;
-      } while (b & 0x80);
+        if (shift > 21){ bad = true; break; }
+        if (!(b & 0x80)) break;
+      }
+      if (bad) break;
+
       var total = j + len;
-      if (total > buf.length) return;
-      var inner = buf.subarray(j+2, total);
+      if (total > buf.length) break;          // 帧还没收全，等下一段
+      if (len < 5){ i = total; continue; }    // 畸形帧，跳过
+
+      var inner = buf.subarray(j + 2, total);
       if (inner.length >= 5){
-        var cmd = inner[0] | (inner[1]<<8);
+        var cmd = inner[0] | (inner[1] << 8);
         var seq = inner[2];
-        var plen = inner[3] | (inner[4]<<8);
-        var pl = inner.subarray(5, 5+plen);
+        var plen = inner[3] | (inner[4] << 8);
+        var pl = inner.subarray(5, Math.min(5 + plen, inner.length));
         this.onFrame(cmd, seq, pl);
       }
       i = total;
     }
+
+    this.rxbuf = buf.subarray(i);
+    if (this.rxbuf.length > 4096) this.rxbuf = new Uint8Array(0);
   },
 
   onFrame: function(cmd, seq, pl){
+    $("stLast").textContent = cmd.toString(16).padStart(4,"0")
+      + " s" + String(seq).padStart(2,"0")
+      + (pl.length ? "  " + hex(pl) : "");
+
     var key = (cmd & 0x7fff) + ":" + seq;
     var w = this.pending[key];
     if (w){ delete this.pending[key]; clearTimeout(w.t); w.ok(pl); return; }
-    // 推送：降噪变化
+
+    // ---- 推送 ----
+    // 0204 event 03：降噪变化（在耳机上捏出来的也算）
     if (cmd === 0x0204 && pl.length >= 4 && pl[0] === 0x03 && pl[1] === 0x01){
       markNoise(pl[3]);
+      return;
+    }
+    // 0204 event 01：电量推送
+    if (cmd === 0x0204 && pl.length >= 3 && pl[0] === 0x01){
+      paintBatt(pl.subarray(1));
+      return;
+    }
+    // 0504：EQ 变化推送
+    if (cmd === 0x0504 && pl.length >= 2){
+      markEq(pl[1]);
+      return;
     }
     if (cmd === 0x8000 + CMD.BATTERY) paintBatt(pl);
   },
@@ -301,8 +346,37 @@ var BLE = {
     var frame = encodeFrame(cmd, seq, payload);
     logLine("tx", "→ " + cmd.toString(16).padStart(4,"0") + " s" + String(seq).padStart(2,"0")
                  + (payload.length ? "  " + hex(payload) : ""));
+    // 记录最长帧：超过 20 字节就可能被默认 MTU(23) 截断，这是静默失败的常见原因
+    if (frame.length > (this.maxFrame || 0)){
+      this.maxFrame = frame.length;
+      $("stMtu").textContent = frame.length + " 字节"
+        + (frame.length > 20 ? "  ⚠ 可能超过默认 MTU" : "");
+    }
     await this.write.writeValueWithoutResponse(frame);
     return seq;
+  },
+
+  // 写操作：发出去并等 0x84xx 回包，返回状态字节。
+  // 状态 0x00 = 接受；非 0 说明耳机拒绝了（0x0E = 没戴在耳朵上）。
+  write: function(cmd, payload, ms){
+    var self = this;
+    ms = ms || 2000;
+    if (!this.connected) return Promise.reject(new Error("未连接"));
+    var seq = this.seq & 0xff;
+    return new Promise(function(ok, no){
+      var t = setTimeout(function(){
+        delete self.pending[cmd + ":" + seq];
+        no(new Error("回包超时"));
+      }, ms);
+      self.pending[cmd + ":" + seq] = {
+        ok: function(pl){
+          var st = pl.length ? pl[0] : -1;
+          ok({ status: st, payload: pl });
+        },
+        t: t
+      };
+      self.send(cmd, payload).catch(function(e){ clearTimeout(t); no(e); });
+    });
   },
 
   req: function(cmd, payload, ms){
@@ -321,9 +395,45 @@ var BLE = {
   }
 };
 
+var NOISE_NAME = { 0x01:"关闭", 0x02:"降噪", 0x04:"通透", 0x08:"关闭", 0x10:"深度降噪",
+                   0x20:"中度降噪", 0x40:"轻度降噪", 0x80:"智能降噪", 0x100:"通透",
+                   0x200:"通透(人声增强)", 0x800:"自适应" };
+var EQ_NAME = { 0:"均衡", 1:"低音", 2:"人声", 3:"饱满" };
+
 function markNoise(v){
+  $("stNoise").textContent = (NOISE_NAME[v] || "未知") + "  (0x" + v.toString(16) + ")";
   var btns = document.querySelectorAll("#segNoise button");
-  for (var i=0;i<btns.length;i++) btns[i].classList.toggle("active", Number(btns[i].dataset.n) === v);
+  for (var i=0;i<btns.length;i++){
+    btns[i].classList.toggle("active", Number(btns[i].dataset.n) === v);
+  }
+}
+
+function markEq(v){
+  $("stEq").textContent = (EQ_NAME[v] !== undefined ? EQ_NAME[v] : "未知") + "  (" + v + ")";
+  var btns = document.querySelectorAll("#segEq button");
+  for (var i=0;i<btns.length;i++){
+    btns[i].classList.toggle("active", Number(btns[i].dataset.e) === v);
+  }
+}
+
+// 读当前降噪 / EQ 真实状态
+async function readNoise(){
+  try {
+    var pl = await BLE.req(CMD.NOISE_Q, new Uint8Array([0x01,0x01]), 1500);
+    // 回包：[status, echo1, echo2, bitmap...]
+    // 回包 [status, 01, 01, bitmap...]，bitmap 取低字节足够（01/02/04 都在低位）
+    if (pl.length >= 4) markNoise(pl[3]);
+    return pl;
+  } catch(e){ return null; }
+}
+
+async function readEq(){
+  try {
+    var pl = await BLE.req(0x010F, null, 1500);
+    // 回包：[status, id]
+    if (pl.length >= 2) markEq(pl[1]);
+    return pl;
+  } catch(e){ return null; }
 }
 
 function paintBatt(pl){
@@ -380,8 +490,15 @@ async function handshake(){
 
   try {
     var nz = await BLE.req(CMD.NOISE_Q, new Uint8Array([0x01,0x01]), 1500);
+    logLine("sy", "降噪回包 " + hex(nz));
     if (nz.length >= 4) markNoise(nz[3]);
-  } catch(e){}
+  } catch(e){ logLine("er", "010C 无回包"); }
+
+  try {
+    var eq = await BLE.req(0x010F, null, 1500);
+    logLine("sy", "EQ 回包 " + hex(eq));
+    if (eq.length >= 2) markEq(eq[1]);
+  } catch(e){ logLine("er", "010F 无回包（EQ 回读不支持）"); }
 
   setSt("已连接", "on");
   logLine("sy", "── 握手完成 ──");
@@ -423,8 +540,15 @@ document.querySelectorAll("#segNoise button").forEach(function(b){
     if (!BLE.connected) return say("先连接。", "warn", 2500);
     var v = Number(b.dataset.n);
     try {
-      await BLE.send(CMD.NOISE_W, new Uint8Array([0x01,0x01,v]));
-      markNoise(v);
+      var r = await BLE.write(CMD.NOISE_W, new Uint8Array([0x01,0x01,v]));
+      logLine("sy", "降噪写回包 status=0x" + r.status.toString(16));
+      if (r.status === 0x00){
+        setTimeout(readNoise, 400);   // 回读真实状态，不做乐观更新
+      } else if (r.status === 0x0E){
+        say("耳机拒绝了：没戴在耳朵上。戴上再试。", "warn", 6000);
+      } else {
+        say("耳机拒绝了这个操作，status=0x" + r.status.toString(16), "err", 6000);
+      }
     } catch(e){ say("发送失败：" + e.message, "err", 4000); }
   });
 });
@@ -433,13 +557,37 @@ document.querySelectorAll("#segEq button").forEach(function(b){
   b.addEventListener("click", async function(){
     if (!BLE.connected) return say("先连接。", "warn", 2500);
     var v = Number(b.dataset.e);
+    logLine("sy", "── EQ 写入 id=" + v + " ──");
     try {
-      await BLE.send(CMD.EQ_W, new Uint8Array([v]));
-      if (document.querySelector("#segEq .active")) document.querySelector("#segEq .active").classList.remove("active");
-      b.classList.add("active");
-    } catch(e){ say("发送失败：" + e.message, "err", 4000); }
+      var r = await BLE.write(CMD.EQ_W, new Uint8Array([v]), 2500);
+      logLine("sy", "EQ 写回包 status=0x" + r.status.toString(16)
+                   + "  载荷 " + hex(r.payload));
+      if (r.status === 0x00){
+        // 接受 ≠ 生效。回读 010F 看耳机自己说现在是什么。
+        setTimeout(async function(){
+          var eq = await readEq();
+          if (!eq){
+            say("EQ 写入被接受，但 010F 读不回当前值。"
+              + "这个型号可能不支持回读，请用耳朵确认。", "warn", 8000);
+          }
+        }, 500);
+      } else if (r.status === 0x0E){
+        say("耳机拒绝了：没戴在耳朵上。戴上再试。", "warn", 6000);
+      } else {
+        say("EQ 被拒绝，status=0x" + r.status.toString(16)
+          + "。这个预设 id 在你这个型号上可能不存在。", "err", 8000);
+      }
+    } catch(e){
+      say("EQ 写入无回包（" + e.message + "）。"
+        + "耳机可能不接受 0406，或需要另一种写法。", "err", 8000);
+    }
   });
 });
+
+// 每 8 秒回读一次降噪状态，用户在耳机上捏出来的变化也能跟上
+setInterval(function(){
+  if (BLE.connected) readNoise();
+}, 8000);
 
 (function init(){
   if (!("bluetooth" in navigator)){
